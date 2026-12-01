@@ -17,3 +17,7 @@ Thumbs.db
 !.vscode/extensions.json
 
 apps/api/src/generated/prisma/
+# OpenCode local configuration
+.opencode/
+opencode.json
+opencode.jsonc
