@@ -1,0 +1,59 @@
+import { ApiRequestError } from './api-client';
+
+export function formatUptime(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+  const remainingSeconds = seconds % 60;
+
+  if (days > 0) {
+    return `${days}d ${hours}h`;
+  }
+
+  if (hours > 0) {
+    return `${hours}h ${minutes}m`;
+  }
+
+  if (minutes > 0) {
+    return `${minutes}m ${remainingSeconds}s`;
+  }
+
+  return `${remainingSeconds}s`;
+}
+
+export function formatClock(date: Date | undefined): string {
+  if (!date) {
+    return 'Not checked yet';
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(date);
+}
+
+export function formatLatency(milliseconds: number): string {
+  if (milliseconds < 1_000) {
+    return `${milliseconds} ms`;
+  }
+
+  return `${(milliseconds / 1_000).toFixed(2)} s`;
+}
+
+export function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    return error.message;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return 'An unexpected error occurred.';
+}
+
+export function getRequestId(error: unknown): string | undefined {
+  return error instanceof ApiRequestError ? error.requestId : undefined;
+}

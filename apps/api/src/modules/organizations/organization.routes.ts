@@ -1,0 +1,179 @@
+import {
+  addMemberRequestSchema,
+  createBranchRequestSchema,
+  createOrganizationRequestSchema,
+  updateMemberRoleRequestSchema,
+} from '@retailflow/contracts';
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { AppError } from '../../lib/app-error.js';
+import { getRequestMetadata } from '../../lib/request-metadata.js';
+import { authenticate } from '../../middleware/authenticate.js';
+import { requirePermission } from '../../middleware/authorize.js';
+import { noStore } from '../../middleware/no-store.js';
+import { resolveTenant } from '../../middleware/tenant.js';
+import type { AuthContext, TenantContext } from '../../types/auth.js';
+import * as organizationService from './organization.service.js';
+
+function requireAuth(request: Request): AuthContext {
+  if (!request.auth) {
+    throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required.');
+  }
+
+  return request.auth;
+}
+
+function requireTenant(request: Request): TenantContext {
+  if (!request.tenant) {
+    throw new AppError(404, 'NOT_FOUND', 'Organization not found.');
+  }
+
+  return request.tenant;
+}
+
+const resourceIdSchema = z.uuid();
+
+function parseResourceId(value: unknown): string {
+  const parsed = resourceIdSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new AppError(404, 'NOT_FOUND', 'Resource not found.');
+  }
+
+  return parsed.data;
+}
+
+export const organizationRouter = Router();
+
+organizationRouter.use(noStore);
+
+organizationRouter.post('/', authenticate, async (request, response) => {
+  const auth = requireAuth(request);
+  const input = createOrganizationRequestSchema.parse(request.body);
+  const organization = await organizationService.createOrganizationForUser(
+    auth.user.id,
+    input,
+    getRequestMetadata(request),
+  );
+
+  response.setHeader('Location', `/api/v1/orgs/${organization.id}`);
+  response.status(201).json({ data: organization });
+});
+
+organizationRouter.get('/', authenticate, async (request, response) => {
+  const auth = requireAuth(request);
+  const organizations = await organizationService.listOrganizationsForUser(auth.user.id);
+
+  response.status(200).json({ data: organizations });
+});
+
+organizationRouter.use('/:orgId', authenticate, resolveTenant);
+
+organizationRouter.get(
+  '/:orgId',
+  requirePermission('organization:read'),
+  async (request, response) => {
+    const organization = await organizationService.getOrganization(requireTenant(request));
+    response.status(200).json({ data: organization });
+  },
+);
+
+organizationRouter.get(
+  '/:orgId/members',
+  requirePermission('member:read'),
+  async (request, response) => {
+    const members = await organizationService.getMembers(requireTenant(request));
+    response.status(200).json({ data: members });
+  },
+);
+
+organizationRouter.post(
+  '/:orgId/members',
+  requirePermission('member:manage'),
+  async (request, response) => {
+    const auth = requireAuth(request);
+    const tenant = requireTenant(request);
+    const input = addMemberRequestSchema.parse(request.body);
+    const membership = await organizationService.addMember(
+      tenant,
+      auth.user.id,
+      input,
+      getRequestMetadata(request),
+    );
+
+    response.setHeader('Location', `/api/v1/orgs/${tenant.organizationId}/members`);
+    response.status(201).json({ data: membership });
+  },
+);
+
+organizationRouter.patch(
+  '/:orgId/members/:membershipId',
+  requirePermission('member:manage'),
+  async (request, response) => {
+    const auth = requireAuth(request);
+    const membershipId = parseResourceId(request.params.membershipId);
+    const input = updateMemberRoleRequestSchema.parse(request.body);
+    const membership = await organizationService.changeMemberRole(
+      requireTenant(request),
+      auth.user.id,
+      membershipId,
+      input,
+      getRequestMetadata(request),
+    );
+
+    response.status(200).json({ data: membership });
+  },
+);
+
+organizationRouter.delete(
+  '/:orgId/members/:membershipId',
+  requirePermission('member:manage'),
+  async (request, response) => {
+    const auth = requireAuth(request);
+    const membershipId = parseResourceId(request.params.membershipId);
+    await organizationService.removeMember(
+      requireTenant(request),
+      auth.user.id,
+      membershipId,
+      getRequestMetadata(request),
+    );
+
+    response.status(204).end();
+  },
+);
+
+organizationRouter.get(
+  '/:orgId/branches',
+  requirePermission('branch:read'),
+  async (request, response) => {
+    const branches = await organizationService.getBranches(requireTenant(request));
+    response.status(200).json({ data: branches });
+  },
+);
+
+organizationRouter.post(
+  '/:orgId/branches',
+  requirePermission('branch:manage'),
+  async (request, response) => {
+    const auth = requireAuth(request);
+    const tenant = requireTenant(request);
+    const input = createBranchRequestSchema.parse(request.body);
+    const branch = await organizationService.addBranch(
+      tenant,
+      auth.user.id,
+      input,
+      getRequestMetadata(request),
+    );
+
+    response.setHeader('Location', `/api/v1/orgs/${tenant.organizationId}/branches`);
+    response.status(201).json({ data: branch });
+  },
+);
+
+organizationRouter.get(
+  '/:orgId/roles',
+  requirePermission('role:read'),
+  async (request, response) => {
+    const roles = await organizationService.getRoles(requireTenant(request));
+    response.status(200).json({ data: roles });
+  },
+);

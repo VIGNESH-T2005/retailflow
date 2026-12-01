@@ -1,0 +1,62 @@
+{
+  "name": "retailflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-tenant retail operations platform.",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10.0.0"
+  },
+  "packageManager": "npm@11.16.0",
+  "scripts": {
+    "dev": "npm run db:generate && npm run build -w @retailflow/contracts && concurrently -k -n contracts,api,web -c gray,cyan,magenta \"npm:dev:contracts\" \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev -w @retailflow/api",
+    "dev:web": "npm run dev -w @retailflow/web",
+    "dev:contracts": "npm run dev -w @retailflow/contracts",
+    "build": "npm run db:generate && npm run build -w @retailflow/contracts && npm run build -w @retailflow/api && npm run build -w @retailflow/web",
+    "start:api": "npm run start -w @retailflow/api",
+    "preview:web": "npm run preview -w @retailflow/web",
+    "typecheck": "npm run db:generate && npm run build -w @retailflow/contracts && npm run typecheck -w @retailflow/contracts && npm run typecheck -w @retailflow/api && npm run typecheck -w @retailflow/web",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run db:generate && npm run build -w @retailflow/contracts && npm run test -w @retailflow/api",
+    "test:watch": "npm run test:watch -w @retailflow/api",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "db:generate": "npm run db:generate -w @retailflow/api",
+    "db:migrate:dev": "npm run db:migrate:dev -w @retailflow/api",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w @retailflow/api",
+    "db:seed": "npm run db:seed -w @retailflow/api",
+    "db:format": "npm run db:format -w @retailflow/api",
+    "db:studio": "npm run db:studio -w @retailflow/api"
+  },
+  "overrides": {
+    "effect": "3.22.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "prisma": "^7.10.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "argon2@0.45.2": true
+  }
+}

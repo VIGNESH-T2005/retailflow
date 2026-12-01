@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="RetailFlow">
+  <rect width="64" height="64" rx="16" fill="#0b1017" />
+  <path d="M18 25h28l-2.5 21h-23L18 25Z" fill="#34d399" />
+  <path d="M25 25a7 7 0 0 1 14 0" fill="none" stroke="#a7f3d0" stroke-width="4" stroke-linecap="round" />
+  <path d="M27 35h10" stroke="#064e3b" stroke-width="3" stroke-linecap="round" />
+</svg>

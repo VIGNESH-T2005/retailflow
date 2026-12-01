@@ -1,0 +1,11 @@
+{
+  "extends": "@retailflow/config/tsconfig/node.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false
+  },
+  "include": ["src", "tests", "prisma", "vitest.config.ts", "prisma7.config.ts"]
+}

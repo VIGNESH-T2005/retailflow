@@ -1,0 +1,47 @@
+import type { Prisma } from '../generated/prisma/client.js';
+
+export const AUDIT_ACTIONS = {
+  USER_REGISTERED: 'auth.registered',
+  LOGIN_SUCCEEDED: 'auth.login_succeeded',
+  LOGIN_FAILED: 'auth.login_failed',
+  LOGOUT: 'auth.logged_out',
+  ORGANIZATION_CREATED: 'organization.created',
+  MEMBER_ADDED: 'membership.added',
+  MEMBER_ROLE_CHANGED: 'membership.role_changed',
+  MEMBER_REMOVED: 'membership.removed',
+  BRANCH_CREATED: 'branch.created',
+} as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
+
+export type AuditDatabase = Pick<Prisma.TransactionClient, 'auditLog'>;
+
+export interface AuditEntry {
+  action: AuditAction;
+  organizationId?: string;
+  actorUserId?: string;
+  targetType?: string;
+  targetId?: string;
+  outcome?: 'SUCCESS' | 'FAILURE';
+  requestId?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  metadata?: Prisma.InputJsonObject;
+}
+
+export async function recordAudit(database: AuditDatabase, entry: AuditEntry): Promise<void> {
+  await database.auditLog.create({
+    data: {
+      action: entry.action,
+      outcome: entry.outcome ?? 'SUCCESS',
+      ...(entry.organizationId ? { organizationId: entry.organizationId } : {}),
+      ...(entry.actorUserId ? { actorUserId: entry.actorUserId } : {}),
+      ...(entry.targetType ? { targetType: entry.targetType } : {}),
+      ...(entry.targetId ? { targetId: entry.targetId } : {}),
+      ...(entry.requestId ? { requestId: entry.requestId } : {}),
+      ...(entry.ipAddress ? { ipAddress: entry.ipAddress } : {}),
+      ...(entry.userAgent ? { userAgent: entry.userAgent } : {}),
+      ...(entry.metadata ? { metadata: entry.metadata } : {}),
+    },
+  });
+}
