@@ -3,9 +3,10 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 2: identity, tenancy, and authorization**. The workspace,
-web client, API, shared contracts, database, authentication, organizations, memberships, branches,
-RBAC, audit logging, and tenant isolation tests are implemented.
+This repository is currently at **Phase 3: product catalog and inventory**. The workspace, web
+client, API, shared contracts, database, authentication, organizations, memberships, branches, RBAC,
+audit logging, product catalog, branch inventory, stock ledger, and their integration tests are
+implemented.
 
 ## What is included
 
@@ -19,6 +20,10 @@ RBAC, audit logging, and tenant isolation tests are implemented.
   rate limiting.
 - Multi-tenant organizations with branch records, fixed system roles, permission checks, and
   append-only audit logs.
+- Categories and products with normalized unique SKUs and barcodes, soft archiving, decimal prices,
+  and validated tax and unit metadata.
+- Branch inventory provisioned automatically, an append-only stock ledger, transactional stock
+  adjustments with row locking, and low-stock queries.
 - Runtime-validated API contracts shared by the client and server with Zod.
 - A dark-first UI that reports real web, API, and PostgreSQL status. There is no mock business data
   or placeholder feature UI.
@@ -117,23 +122,23 @@ scope where needed.
 
 ## Root commands
 
-| Command                     | Description                                                        |
-| --------------------------- | ------------------------------------------------------------------ |
-| `npm run dev`               | Generate Prisma, build contracts, then run contracts, API, and web |
-| `npm run dev:web`           | Start only the Vite client                                         |
-| `npm run dev:api`           | Start only the API in watch mode                                   |
-| `npm run build`             | Build contracts, API, and web for production                       |
-| `npm run typecheck`         | Generate Prisma and type-check every workspace                     |
-| `npm run lint`              | Run ESLint with zero warnings allowed                              |
-| `npm run format`            | Format the repository with Prettier                                |
-| `npm run format:check`      | Verify formatting without changing files                           |
-| `npm test`                  | Run API unit, HTTP, and PostgreSQL integration tests               |
-| `npm run verify`            | Run formatting, lint, type checks, tests, and builds               |
-| `npm run db:migrate:dev`    | Create and apply a development migration                           |
-| `npm run db:migrate:deploy` | Apply committed migrations                                         |
-| `npm run db:seed`           | Upsert the development organizations, users, roles, and branches   |
-| `npm run db:studio`         | Open Prisma Studio                                                 |
-| `npm run db:generate`       | Regenerate the Prisma client                                       |
+| Command                     | Description                                                           |
+| --------------------------- | --------------------------------------------------------------------- |
+| `npm run dev`               | Generate Prisma, build contracts, then run contracts, API, and web    |
+| `npm run dev:web`           | Start only the Vite client                                            |
+| `npm run dev:api`           | Start only the API in watch mode                                      |
+| `npm run build`             | Build contracts, API, and web for production                          |
+| `npm run typecheck`         | Generate Prisma and type-check every workspace                        |
+| `npm run lint`              | Run ESLint with zero warnings allowed                                 |
+| `npm run format`            | Format the repository with Prettier                                   |
+| `npm run format:check`      | Verify formatting without changing files                              |
+| `npm test`                  | Run API unit, HTTP, and PostgreSQL integration tests                  |
+| `npm run verify`            | Run formatting, lint, type checks, tests, and builds                  |
+| `npm run db:migrate:dev`    | Create and apply a development migration                              |
+| `npm run db:migrate:deploy` | Apply committed migrations                                            |
+| `npm run db:seed`           | Upsert development organizations, users, roles, branches, and catalog |
+| `npm run db:studio`         | Open Prisma Studio                                                    |
+| `npm run db:generate`       | Regenerate the Prisma client                                          |
 
 The generated Prisma client is written to `apps/api/src/generated/prisma` and is intentionally
 gitignored. Run `npm run db:generate` after changing the Prisma schema.
@@ -241,6 +246,58 @@ organization exists. Authenticated users who lack a permission on their own orga
 `403`. PostgreSQL triggers additionally enforce that a membership role belongs to the same
 organization and that audit rows cannot be updated or deleted.
 
+### Product catalog
+
+| Method   | Endpoint                                        | Required permission |
+| -------- | ----------------------------------------------- | ------------------- |
+| `GET`    | `/api/v1/orgs/:orgId/categories`                | `product:read`      |
+| `POST`   | `/api/v1/orgs/:orgId/categories`                | `product:manage`    |
+| `GET`    | `/api/v1/orgs/:orgId/categories/:categoryId`    | `product:read`      |
+| `PATCH`  | `/api/v1/orgs/:orgId/categories/:categoryId`    | `product:manage`    |
+| `DELETE` | `/api/v1/orgs/:orgId/categories/:categoryId`    | `product:manage`    |
+| `GET`    | `/api/v1/orgs/:orgId/products`                  | `product:read`      |
+| `POST`   | `/api/v1/orgs/:orgId/products`                  | `product:manage`    |
+| `GET`    | `/api/v1/orgs/:orgId/products/:productId`       | `product:read`      |
+| `GET`    | `/api/v1/orgs/:orgId/products/barcode/:barcode` | `product:read`      |
+| `PATCH`  | `/api/v1/orgs/:orgId/products/:productId`       | `product:manage`    |
+| `DELETE` | `/api/v1/orgs/:orgId/products/:productId`       | `product:manage`    |
+
+Products carry a name, SKU, optional barcode, category, cost price, selling price, tax category,
+unit, status, and reorder point. Prices accept up to four decimal places and quantities up to three;
+the API returns both as fixed-scale decimal strings (`"1.9900"` and `"12.500"`). SKUs and barcodes
+are trimmed, uppercased, and unique per organization, and category names are case-insensitively
+unique. `GET /products` supports `page`, `pageSize`, `q`, `categoryId`, and `status` filters.
+
+Deleting a product archives it instead of removing history: the record and its stock ledger stay
+intact, but barcode lookup and low-stock alerts ignore archived products. A category that still
+contains products cannot be deleted. Foreign category, product, and branch identifiers return `404`
+within the tenant boundary.
+
+### Inventory
+
+| Method | Endpoint                                    | Required permission |
+| ------ | ------------------------------------------- | ------------------- |
+| `GET`  | `/api/v1/orgs/:orgId/inventory`             | `product:read`      |
+| `GET`  | `/api/v1/orgs/:orgId/inventory/low-stock`   | `product:read`      |
+| `GET`  | `/api/v1/orgs/:orgId/inventory/movements`   | `product:read`      |
+| `POST` | `/api/v1/orgs/:orgId/inventory/adjustments` | `inventory:adjust`  |
+
+Every branch/product pair has an inventory level. PostgreSQL triggers provision levels when branches
+or products are created, and applying a stock movement updates the corresponding level in the same
+statement. `GET /inventory` and `GET /inventory/low-stock` support `page`, `pageSize`, and
+`branchId`; the inventory list also accepts `productId` and `q`, while low-stock results only include
+active branches and active products whose reorder point is reached.
+
+`GET /inventory/movements` returns ledger history newest-first and accepts `branchId`, `productId`,
+`type`, `reason`, `from`, `to`, `page`, and `pageSize`. A stock adjustment accepts a signed
+`quantityDelta`, a `reason`, and an optional note. Adjustments run in one transaction: the inventory
+row is locked, the resulting quantity is validated as non-negative, the ledger row is inserted, and
+an audit entry is written. Concurrent adjustments therefore serialize instead of overwriting each
+other, and the database rejects negative stock even for direct SQL.
+
+The stock ledger is append-only. `quantity_after` is computed by a trigger, and updates or deletes on
+`stock_movements` fail with a constraint error.
+
 ### Errors
 
 Expected and unexpected failures use one envelope, and every response carries an `X-Request-Id`
@@ -262,26 +319,29 @@ the full error and request ID are written to the structured server log.
 ## Database
 
 Prisma 7 uses the `@prisma/adapter-pg` driver adapter and reads the datasource URL from
-`apps/api/prisma7.config.ts`. Migrations live in `apps/api/prisma/migrations`; the identity and
+`apps/api/prisma7.config.ts`. Migrations live in `apps/api/prisma/migrations`. The identity and
 tenancy migration includes permission reference data, check constraints, the membership/role
-organization trigger, and the append-only audit-log trigger. Schema changes should be made with
-`npm run db:migrate:dev`, reviewed with their SQL, and applied in deployment with
-`npm run db:migrate:deploy`.
+organization trigger, and the append-only audit-log trigger. The catalog migration adds tenant-safe
+composite foreign keys and catalog constraints, and the inventory-invariants migration adds level
+provisioning, ledger application, negative-stock protection, and append-only enforcement. Schema
+changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
+deployment with `npm run db:migrate:deploy`.
 
 The development seed is idempotent and creates:
 
-| Organization     | Slug               | Accounts                                                                   |
-| ---------------- | ------------------ | -------------------------------------------------------------------------- |
-| Riverside Market | `riverside-market` | `owner@riverside.test`, `manager@riverside.test`, `cashier@riverside.test` |
-| Summit Outdoors  | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          |
+| Organization     | Slug               | Accounts                                                                   | Catalog                    |
+| ---------------- | ------------------ | -------------------------------------------------------------------------- | -------------------------- |
+| Riverside Market | `riverside-market` | `owner@riverside.test`, `manager@riverside.test`, `cashier@riverside.test` | Produce, Beverages, Bakery |
+| Summit Outdoors  | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware         |
 
+Each organization receives demonstration products and an opening stock movement on its `MAIN` branch.
 Every seed account uses `SEED_PASSWORD`. The seed refuses to run in production and never prints the
 password or password hash.
 
-Money values will use PostgreSQL `NUMERIC` with `decimal.js`, and the API will transport decimals as
-strings. Quantities and tax rates use fixed precision. Checkout will use idempotency keys,
-Serializable transactions, server-side recalculation, stale-quote conflict handling, and
-deterministic row locks.
+Money values use PostgreSQL `NUMERIC` with `decimal.js`, and the API transports decimals as strings.
+Prices are stored as `DECIMAL(14,4)` and quantities as `DECIMAL(14,3)`. Checkout will build on these
+primitives with idempotency keys, Serializable transactions, server-side recalculation, stale-quote
+conflict handling, and deterministic row locks.
 
 ## Tests
 
@@ -297,7 +357,7 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 ```
 
 `npm test` applies committed migrations to `TEST_DATABASE_URL` (falling back to
-`retailflow_test` on `localhost:5432`) before running. The tenant isolation suite verifies:
+`retailflow_test` on `localhost:5432`) before running. The integration suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -305,6 +365,11 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 - Owner/admin/manager/cashier permission boundaries and owner protection.
 - Cross-organization reads and writes returning `404` without leaking organization details.
 - Database-level role/tenant integrity and immutable audit rows.
+- Category and product CRUD, normalized identifiers, decimal formatting, filtering, barcode lookup,
+  soft archiving, and catalog permission boundaries.
+- Automatic inventory provisioning, transactional stock adjustments, concurrent adjustment
+  serialization, low-stock filtering, movement history filters, and cross-tenant isolation.
+- Stock ledger consistency, append-only history, and database rejection of negative stock.
 
 ## Quality gates
 
@@ -318,14 +383,16 @@ The suite covers liveness, readiness success and failure, request ID propagation
 malformed JSON, authentication, RBAC, audit immutability, and cross-tenant isolation. The workspace
 also builds cleanly with strict TypeScript and zero lint warnings.
 
-## Phase 2 boundaries
+## Phase 3 boundaries
 
 Not implemented yet, by design:
 
 - Invitations, email verification, password reset, MFA, and SSO.
 - Custom roles beyond the fixed system role catalog.
 - Branch-scoped membership assignments and per-branch authorization.
-- Any point-of-sale, inventory, purchasing, customer, or reporting module.
-- Web authentication screens and organization management UI.
+- Product images, variants, bundles, suppliers, purchase orders, transfers, and stock counts.
+- Any point-of-sale checkout, customer, or reporting module.
+- Web authentication screens and catalog or inventory management UI.
 
-Phase 3 begins with the product catalog, inventory, and the point-of-sale checkout foundation.
+Phase 4 builds the point-of-sale checkout, payments, receipts, returns, and sale-driven stock
+movements on top of the catalog and ledger foundation.

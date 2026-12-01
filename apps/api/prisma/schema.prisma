@@ -32,6 +32,49 @@ enum AuditOutcome {
   FAILURE
 }
 
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ProductUnit {
+  EACH
+  KG
+  G
+  L
+  ML
+  PACK
+  BOX
+}
+
+enum TaxCategory {
+  STANDARD
+  REDUCED
+  ZERO
+  EXEMPT
+}
+
+enum StockMovementType {
+  ADJUSTMENT
+  SALE
+  RETURN
+  RECEIPT
+  TRANSFER_IN
+  TRANSFER_OUT
+  OPENING_BALANCE
+}
+
+enum StockAdjustmentReason {
+  STOCK_COUNT
+  DAMAGE
+  LOSS
+  RECEIPT
+  CUSTOMER_RETURN
+  CORRECTION
+  OTHER
+}
+
 model Organization {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
@@ -41,10 +84,14 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches    Branch[]
-  memberships Membership[]
-  roles       Role[]
-  auditLogs   AuditLog[]
+  branches        Branch[]
+  memberships     Membership[]
+  roles           Role[]
+  categories      Category[]
+  products        Product[]
+  inventoryLevels InventoryLevel[]
+  stockMovements  StockMovement[]
+  auditLogs       AuditLog[]
 
   @@map("organizations")
 }
@@ -60,9 +107,103 @@ model Branch {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  inventoryLevels InventoryLevel[]
+  stockMovements  StockMovement[]
+
   @@unique([organizationId, code])
+  @@unique([organizationId, id])
   @@index([organizationId])
   @@map("branches")
+}
+
+model Category {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  nameKey        String   @map("name_key") @db.VarChar(120)
+  description    String?  @db.VarChar(500)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  products     Product[]
+
+  @@unique([organizationId, nameKey])
+  @@unique([organizationId, id])
+  @@index([organizationId])
+  @@map("categories")
+}
+
+model Product {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  categoryId     String        @map("category_id") @db.Uuid
+  name           String        @db.VarChar(200)
+  sku            String        @db.VarChar(64)
+  barcode        String?       @db.VarChar(64)
+  costPrice      Decimal       @map("cost_price") @db.Decimal(14, 4)
+  sellingPrice   Decimal       @map("selling_price") @db.Decimal(14, 4)
+  taxCategory    TaxCategory   @default(STANDARD) @map("tax_category")
+  unit           ProductUnit   @default(EACH)
+  status         ProductStatus @default(ACTIVE)
+  reorderPoint   Decimal       @default(0) @map("reorder_point") @db.Decimal(14, 3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category        Category         @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  inventoryLevels InventoryLevel[]
+  stockMovements  StockMovement[]
+
+  @@unique([organizationId, sku])
+  @@unique([organizationId, barcode])
+  @@unique([organizationId, id])
+  @@index([organizationId, categoryId])
+  @@index([organizationId, status])
+  @@map("products")
+}
+
+model InventoryLevel {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  quantity       Decimal  @default(0) @db.Decimal(14, 3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, branchId, productId])
+  @@index([organizationId, branchId])
+  @@index([organizationId, productId])
+  @@map("inventory_levels")
+}
+
+model StockMovement {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organizationId  String                 @map("organization_id") @db.Uuid
+  branchId        String                 @map("branch_id") @db.Uuid
+  productId       String                 @map("product_id") @db.Uuid
+  type            StockMovementType
+  reason          StockAdjustmentReason?
+  quantityDelta   Decimal                @map("quantity_delta") @db.Decimal(14, 3)
+  quantityAfter   Decimal                @default(0) @map("quantity_after") @db.Decimal(14, 3)
+  note            String?                @db.VarChar(500)
+  createdByUserId String?                @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch       Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    User?        @relation("StockMovementActor", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, branchId, createdAt])
+  @@index([organizationId, productId, createdAt])
+  @@map("stock_movements")
 }
 
 model User {
@@ -74,9 +215,10 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships Membership[]
-  sessions    Session[]
-  auditLogs   AuditLog[]   @relation("AuditActor")
+  memberships    Membership[]
+  sessions       Session[]
+  stockMovements StockMovement[] @relation("StockMovementActor")
+  auditLogs      AuditLog[]      @relation("AuditActor")
 
   @@map("users")
 }

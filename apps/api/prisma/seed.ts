@@ -1,7 +1,8 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { RoleKey } from '@retailflow/contracts';
+import type { ProductUnit, RoleKey, TaxCategory } from '@retailflow/contracts';
 import { loadEnvironment } from '../src/config/load-env.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
+import { normalizeNameKey } from '../src/lib/decimal.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { ensureSystemRoles } from '../src/modules/rbac/role-setup.js';
 
@@ -43,6 +44,24 @@ interface SeedBranch {
   code: string;
 }
 
+interface SeedProduct {
+  name: string;
+  sku: string;
+  barcode: string;
+  costPrice: string;
+  sellingPrice: string;
+  taxCategory: TaxCategory;
+  unit: ProductUnit;
+  reorderPoint: string;
+  openingStock: string;
+}
+
+interface SeedCategory {
+  name: string;
+  description: string;
+  products: SeedProduct[];
+}
+
 interface SeedOrganization {
   name: string;
   slug: string;
@@ -50,6 +69,7 @@ interface SeedOrganization {
   currency: string;
   users: SeedUser[];
   branches: SeedBranch[];
+  categories: SeedCategory[];
 }
 
 const organizations: SeedOrganization[] = [
@@ -67,6 +87,59 @@ const organizations: SeedOrganization[] = [
       { name: 'Riverside Main', code: 'MAIN' },
       { name: 'Riverside North', code: 'NORTH' },
     ],
+    categories: [
+      {
+        name: 'Produce',
+        description: 'Fresh fruit and vegetables.',
+        products: [
+          {
+            name: 'Organic Bananas',
+            sku: 'BAN-001',
+            barcode: '2000000000017',
+            costPrice: '0.4500',
+            sellingPrice: '0.7900',
+            taxCategory: 'ZERO',
+            unit: 'KG',
+            reorderPoint: '10.000',
+            openingStock: '40.000',
+          },
+        ],
+      },
+      {
+        name: 'Beverages',
+        description: 'Chilled and shelf-stable drinks.',
+        products: [
+          {
+            name: 'Whole Milk 1L',
+            sku: 'MILK-001',
+            barcode: '2000000000024',
+            costPrice: '1.2000',
+            sellingPrice: '1.9900',
+            taxCategory: 'REDUCED',
+            unit: 'EACH',
+            reorderPoint: '12.000',
+            openingStock: '60.000',
+          },
+        ],
+      },
+      {
+        name: 'Bakery',
+        description: 'Bread and baked goods.',
+        products: [
+          {
+            name: 'Sourdough Bread',
+            sku: 'BRD-001',
+            barcode: '2000000000031',
+            costPrice: '2.1000',
+            sellingPrice: '3.9900',
+            taxCategory: 'STANDARD',
+            unit: 'EACH',
+            reorderPoint: '8.000',
+            openingStock: '25.000',
+          },
+        ],
+      },
+    ],
   },
   {
     name: 'Summit Outdoors',
@@ -79,6 +152,42 @@ const organizations: SeedOrganization[] = [
       { email: 'cashier@summit.test', displayName: 'Jordan Cashier', roleKey: 'cashier' },
     ],
     branches: [{ name: 'Summit Flagship', code: 'MAIN' }],
+    categories: [
+      {
+        name: 'Camping',
+        description: 'Packs, shelters, and camp essentials.',
+        products: [
+          {
+            name: 'Trail Backpack 40L',
+            sku: 'PACK-040',
+            barcode: '3000000000018',
+            costPrice: '55.0000',
+            sellingPrice: '99.9900',
+            taxCategory: 'STANDARD',
+            unit: 'EACH',
+            reorderPoint: '4.000',
+            openingStock: '12.000',
+          },
+        ],
+      },
+      {
+        name: 'Drinkware',
+        description: 'Bottles, flasks, and cups.',
+        products: [
+          {
+            name: 'Insulated Bottle 750ml',
+            sku: 'BTL-001',
+            barcode: '3000000000025',
+            costPrice: '14.5000',
+            sellingPrice: '29.9900',
+            taxCategory: 'STANDARD',
+            unit: 'EACH',
+            reorderPoint: '10.000',
+            openingStock: '30.000',
+          },
+        ],
+      },
+    ],
   },
 ];
 
@@ -103,6 +212,7 @@ async function seed(): Promise<void> {
     });
 
     const roles = await ensureSystemRoles(prisma, createdOrganization.id);
+    let ownerUserId: string | undefined;
 
     for (const user of organization.users) {
       let passwordHash = passwordHashByEmail.get(user.email);
@@ -126,6 +236,10 @@ async function seed(): Promise<void> {
         select: { id: true },
       });
 
+      if (user.roleKey === 'owner') {
+        ownerUserId = createdUser.id;
+      }
+
       const role = roles.get(user.roleKey);
       if (!role) {
         throw new Error(`Role "${user.roleKey}" was not provisioned for ${organization.slug}.`);
@@ -148,8 +262,10 @@ async function seed(): Promise<void> {
       });
     }
 
+    let mainBranchId: string | undefined;
+
     for (const branch of organization.branches) {
-      await prisma.branch.upsert({
+      const createdBranch = await prisma.branch.upsert({
         where: {
           organizationId_code: {
             organizationId: createdOrganization.id,
@@ -164,10 +280,108 @@ async function seed(): Promise<void> {
         },
         select: { id: true },
       });
+
+      if (branch.code === 'MAIN') {
+        mainBranchId = createdBranch.id;
+      }
+    }
+
+    if (!ownerUserId) {
+      throw new Error(`Organization ${organization.slug} did not provision an owner account.`);
+    }
+
+    if (!mainBranchId) {
+      throw new Error(`Organization ${organization.slug} did not provision a MAIN branch.`);
+    }
+
+    let productCount = 0;
+
+    for (const category of organization.categories) {
+      const createdCategory = await prisma.category.upsert({
+        where: {
+          organizationId_nameKey: {
+            organizationId: createdOrganization.id,
+            nameKey: normalizeNameKey(category.name),
+          },
+        },
+        update: {
+          name: category.name,
+          description: category.description,
+        },
+        create: {
+          organizationId: createdOrganization.id,
+          name: category.name,
+          nameKey: normalizeNameKey(category.name),
+          description: category.description,
+        },
+        select: { id: true, name: true },
+      });
+
+      for (const product of category.products) {
+        const createdProduct = await prisma.product.upsert({
+          where: {
+            organizationId_sku: {
+              organizationId: createdOrganization.id,
+              sku: product.sku,
+            },
+          },
+          update: {
+            categoryId: createdCategory.id,
+            name: product.name,
+            barcode: product.barcode,
+            costPrice: product.costPrice,
+            sellingPrice: product.sellingPrice,
+            taxCategory: product.taxCategory,
+            unit: product.unit,
+            status: 'ACTIVE',
+            reorderPoint: product.reorderPoint,
+          },
+          create: {
+            organizationId: createdOrganization.id,
+            categoryId: createdCategory.id,
+            name: product.name,
+            sku: product.sku,
+            barcode: product.barcode,
+            costPrice: product.costPrice,
+            sellingPrice: product.sellingPrice,
+            taxCategory: product.taxCategory,
+            unit: product.unit,
+            reorderPoint: product.reorderPoint,
+          },
+          select: { id: true, name: true },
+        });
+
+        const existingMovement = await prisma.stockMovement.findFirst({
+          where: {
+            organizationId: createdOrganization.id,
+            branchId: mainBranchId,
+            productId: createdProduct.id,
+            type: 'OPENING_BALANCE',
+          },
+          select: { id: true },
+        });
+
+        if (!existingMovement) {
+          await prisma.stockMovement.create({
+            data: {
+              organizationId: createdOrganization.id,
+              branchId: mainBranchId,
+              productId: createdProduct.id,
+              type: 'OPENING_BALANCE',
+              quantityDelta: product.openingStock,
+              note: 'Development seed opening balance.',
+              createdByUserId: ownerUserId,
+            },
+            select: { id: true },
+          });
+        }
+
+        productCount += 1;
+      }
     }
 
     process.stdout.write(
-      `Seeded ${createdOrganization.name} (${createdOrganization.slug}) with ${organization.users.length} users.\n`,
+      `Seeded ${createdOrganization.name} (${createdOrganization.slug}) with ${organization.users.length} users, ${organization.categories.length} categories, and ${productCount} products.\n`,
     );
   }
 }

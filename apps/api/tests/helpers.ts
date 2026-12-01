@@ -1,3 +1,11 @@
+import {
+  branchesEnvelopeSchema,
+  categoryEnvelopeSchema,
+  productEnvelopeSchema,
+  type Branch,
+  type Category,
+  type Product,
+} from '@retailflow/contracts';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -27,7 +35,7 @@ export async function resetDatabase(): Promise<void> {
   }
 
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "audit_logs", "sessions", "memberships", "role_permissions", "roles", "branches", "organizations", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "stock_movements", "inventory_levels", "products", "categories", "audit_logs", "sessions", "memberships", "role_permissions", "roles", "branches", "organizations", "users" RESTART IDENTITY CASCADE',
   );
 }
 
@@ -92,4 +100,64 @@ export function sessionCookie(response: {
   }
 
   return session.split(';')[0] ?? '';
+}
+
+export interface ProductFixture {
+  name: string;
+  sku: string;
+  categoryId: string;
+  barcode?: string;
+  costPrice?: string;
+  sellingPrice?: string;
+  taxCategory?: 'STANDARD' | 'REDUCED' | 'ZERO' | 'EXEMPT';
+  unit?: 'EACH' | 'KG' | 'G' | 'L' | 'ML' | 'PACK' | 'BOX';
+  status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+  reorderPoint?: string;
+}
+
+export async function createCategory(
+  agent: TestAgent,
+  organizationId: string,
+  name: string,
+  description?: string,
+): Promise<Category> {
+  const response = await agent
+    .post(`/api/v1/orgs/${organizationId}/categories`)
+    .send({ name, ...(description ? { description } : {}) })
+    .expect(201);
+
+  return categoryEnvelopeSchema.parse(response.body).data;
+}
+
+export async function createProduct(
+  agent: TestAgent,
+  organizationId: string,
+  input: ProductFixture,
+): Promise<Product> {
+  const response = await agent
+    .post(`/api/v1/orgs/${organizationId}/products`)
+    .send({
+      costPrice: '1.0000',
+      sellingPrice: '2.0000',
+      ...input,
+    })
+    .expect(201);
+
+  return productEnvelopeSchema.parse(response.body).data;
+}
+
+export async function getBranch(
+  agent: TestAgent,
+  organizationId: string,
+  code = 'MAIN',
+): Promise<Branch> {
+  const response = await agent.get(`/api/v1/orgs/${organizationId}/branches`).expect(200);
+  const branches = branchesEnvelopeSchema.parse(response.body).data;
+  const branch = branches.find((entry) => entry.code === code);
+
+  if (!branch) {
+    throw new Error(`Branch "${code}" was not found.`);
+  }
+
+  return branch;
 }

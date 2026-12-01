@@ -10,6 +10,13 @@ export const AUDIT_ACTIONS = {
   MEMBER_ROLE_CHANGED: 'membership.role_changed',
   MEMBER_REMOVED: 'membership.removed',
   BRANCH_CREATED: 'branch.created',
+  CATEGORY_CREATED: 'category.created',
+  CATEGORY_UPDATED: 'category.updated',
+  CATEGORY_DELETED: 'category.deleted',
+  PRODUCT_CREATED: 'product.created',
+  PRODUCT_UPDATED: 'product.updated',
+  PRODUCT_ARCHIVED: 'product.archived',
+  STOCK_ADJUSTED: 'inventory.adjusted',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

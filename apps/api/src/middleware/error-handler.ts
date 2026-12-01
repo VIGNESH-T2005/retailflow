@@ -35,11 +35,12 @@ function normalizePrismaError(error: PrismaClientKnownRequestError): NormalizedE
         details: undefined,
       };
     case 'P2003':
+    case 'P2004':
     case 'P2014':
       return {
         statusCode: 409,
         code: 'CONFLICT',
-        message: 'The operation conflicts with related data.',
+        message: 'The operation conflicts with existing data.',
         details: undefined,
       };
     case 'P2025':
