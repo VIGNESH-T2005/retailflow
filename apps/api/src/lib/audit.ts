@@ -21,6 +21,15 @@ export const AUDIT_ACTIONS = {
   CUSTOMER_UPDATED: 'customer.updated',
   TAX_SETTINGS_UPDATED: 'tax_settings.updated',
   SALE_COMPLETED: 'sale.completed',
+  SUPPLIER_CREATED: 'supplier.created',
+  SUPPLIER_UPDATED: 'supplier.updated',
+  PURCHASE_ORDER_CREATED: 'purchase_order.created',
+  PURCHASE_ORDER_UPDATED: 'purchase_order.updated',
+  PURCHASE_ORDER_ORDERED: 'purchase_order.ordered',
+  PURCHASE_ORDER_CANCELLED: 'purchase_order.cancelled',
+  PURCHASE_RECEIVED: 'purchase.received',
+  SUPPLIER_INVOICE_CREATED: 'supplier_invoice.created',
+  PURCHASE_RETURNED: 'purchase.returned',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

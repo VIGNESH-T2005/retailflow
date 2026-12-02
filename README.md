@@ -3,10 +3,11 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 4: point-of-sale checkout**. The workspace, web client,
-API, shared contracts, database, authentication, organizations, memberships, branches, RBAC, audit
-logging, product catalog, branch inventory, stock ledger, customers, GST settings, checkout, split
-payments, invoices, thermal receipts, and their tests are implemented.
+This repository is currently at **Phase 5: purchasing and supplier stock receiving**. The workspace,
+web client, API, shared contracts, database, authentication, organizations, memberships, branches,
+RBAC, audit logging, product catalog, branch inventory, stock ledger, customers, GST settings,
+checkout, split payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts,
+supplier invoices, purchase returns, and their tests are implemented.
 
 ## What is included
 
@@ -33,6 +34,17 @@ payments, invoices, thermal receipts, and their tests are implemented.
   `SALE` stock movements, allocate invoice numbers without `MAX()+1`, and validate every total
   again at commit.
 - An 80 mm thermal receipt view backed by the immutable invoice snapshot, with browser print styles.
+- Supplier registration with normalized tenant-unique names, contact details, payment terms, and
+  active/inactive/archived status.
+- Draft-first purchase orders with immutable ordered totals, explicit order/cancel transitions, and
+  outstanding-quantity tracking per line.
+- Idempotent goods receipts that lock stock, insert `RECEIPT` movements, and roll orders through
+  partially received to fully received.
+- Supplier invoice recording matched to received quantities, with due dates, duplicate-number
+  protection, and commit-time over-invoice validation.
+- Idempotent purchase returns that reduce stock through `RETURN` movements, enforce returnable
+  quantities, and reject returns that would drive stock negative.
+- Supplier, purchase-order, invoice-history, and return-history web screens with role-aware actions.
 - Runtime-validated API contracts shared by the client and server with Zod.
 - A dark-first UI with session-gated login, a live POS register, recent-sale invoice replay, and
   real web/API/PostgreSQL status. There is no mock business data or placeholder feature UI.
@@ -57,10 +69,12 @@ npm run dev
 
 Set `SEED_PASSWORD` in `.env` before seeding. The seed creates two isolated demonstration
 organizations with owner, manager, and cashier accounts, catalog products, opening stock, customers,
-and default GST settings. It refuses to run when `NODE_ENV=production`.
+suppliers, a demo purchase order, and default GST settings. It refuses to run when
+`NODE_ENV=production`.
 
-Open http://localhost:5173, sign in with a seeded account such as `cashier@riverside.test`, and
-choose **Point of sale**. The password is the `SEED_PASSWORD` value you configured.
+Open http://localhost:5173, sign in with a seeded account such as `owner@riverside.test`, and choose
+**Point of sale**, **Suppliers**, or **Purchase orders**. The password is the `SEED_PASSWORD` value
+you configured.
 
 On Windows PowerShell, copy the environment file with:
 
@@ -245,12 +259,12 @@ must already have a RetailFlow account. Owners manage every role; administrators
 and cashiers but cannot create administrators, change administrators, or alter the owner. No member
 can change or remove their own membership through these endpoints.
 
-| Role      | Summary                                                           |
-| --------- | ----------------------------------------------------------------- |
-| `owner`   | Full organization control, including membership and settings      |
-| `admin`   | Manages people, branches, catalog, sales, and operational reports |
-| `manager` | Runs day-to-day store operations and can view the team            |
-| `cashier` | Creates sales, manages customers, and views catalog and branches  |
+| Role      | Summary                                                                       |
+| --------- | ----------------------------------------------------------------------------- |
+| `owner`   | Full organization control, including membership and settings                  |
+| `admin`   | Manages people, branches, catalog, purchasing, sales, and operational reports |
+| `manager` | Runs day-to-day store operations and can view the team                        |
+| `cashier` | Creates sales, manages customers, and views catalog and branches              |
 
 Every tenant route resolves `/api/v1/orgs/:orgId` through the authenticated user's active membership.
 A missing, suspended, or foreign membership returns `404` so the API never reveals whether another
@@ -331,6 +345,69 @@ Owners and administrators can change the rates, switch to tax-inclusive pricing,
 seller legal name, GSTIN, address, and invoice prefix. Invoice numbers are allocated with an atomic
 `UPDATE ... RETURNING` on the counter row in the checkout transaction; the API never uses
 `MAX(...) + 1`.
+
+### Suppliers
+
+| Method  | Endpoint                                    | Required permission |
+| ------- | ------------------------------------------- | ------------------- |
+| `GET`   | `/api/v1/orgs/:orgId/suppliers`             | `supplier:read`     |
+| `POST`  | `/api/v1/orgs/:orgId/suppliers`             | `supplier:manage`   |
+| `GET`   | `/api/v1/orgs/:orgId/suppliers/:supplierId` | `supplier:read`     |
+| `PATCH` | `/api/v1/orgs/:orgId/suppliers/:supplierId` | `supplier:manage`   |
+
+Suppliers store a name, contact name, phone, email, GSTIN, address, payment terms in days, notes,
+and an `ACTIVE`, `INACTIVE`, or `ARCHIVED` status. Names are trimmed, collapsed, case-insensitively
+unique per organization, and duplicate registration returns `409 CONFLICT`. The list supports
+`page`, `pageSize`, `q` (name, contact, phone, email, or GSTIN), and `status`. Only active suppliers
+can be added to new purchase orders, but historical documents keep their supplier snapshot. Owners,
+administrators, and managers receive the supplier permissions by default; cashiers do not.
+
+### Purchasing
+
+| Method  | Endpoint                                                   | Required permission |
+| ------- | ---------------------------------------------------------- | ------------------- |
+| `GET`   | `/api/v1/orgs/:orgId/purchases`                            | `purchase:read`     |
+| `POST`  | `/api/v1/orgs/:orgId/purchases`                            | `purchase:manage`   |
+| `GET`   | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId`           | `purchase:read`     |
+| `PATCH` | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId`           | `purchase:manage`   |
+| `POST`  | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/order`     | `purchase:manage`   |
+| `POST`  | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/cancel`    | `purchase:manage`   |
+| `GET`   | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/receipts`  | `purchase:read`     |
+| `POST`  | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/receipts`  | `purchase:manage`   |
+| `GET`   | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/invoices`  | `purchase:read`     |
+| `POST`  | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/invoices`  | `purchase:manage`   |
+| `GET`   | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/returns`   | `purchase:read`     |
+| `POST`  | `/api/v1/orgs/:orgId/purchases/:purchaseOrderId/returns`   | `purchase:return`   |
+| `GET`   | `/api/v1/orgs/:orgId/purchase-invoices`                    | `purchase:read`     |
+| `GET`   | `/api/v1/orgs/:orgId/purchase-invoices/:supplierInvoiceId` | `purchase:read`     |
+| `GET`   | `/api/v1/orgs/:orgId/purchase-returns`                     | `purchase:read`     |
+| `GET`   | `/api/v1/orgs/:orgId/purchase-returns/:purchaseReturnId`   | `purchase:read`     |
+
+Purchase orders are created as `DRAFT` with a `PO-000001` number, a branch, an active supplier, and
+one or more product lines. Unit costs default to the product cost price when omitted. Draft orders
+may be edited; once ordered, financial fields, supplier, branch, and items become immutable while
+received and returned counters keep advancing. Voiding a draft or cancelling an ordered document
+before its first receipt is explicit, and closed documents reject further receiving. The list accepts
+`page`, `pageSize`, `q`, `supplierId`, `branchId`, `status`, `from`, and `to`.
+
+Goods receipts require a unique `Idempotency-Key` header. A receipt locks the purchase order,
+validates that each item belongs to it and does not exceed its outstanding quantity, locks inventory
+rows in product order, writes `RECEIPT` stock movements with reason `RECEIPT`, updates received
+counters, and moves the order to `PARTIALLY_RECEIVED` or `RECEIVED`. Replaying the same key returns
+the original receipt with `Idempotent-Replay: true`; reusing the key with a different payload returns
+`409 CONFLICT`. Receipts use the `GRN-000001` sequence.
+
+Supplier invoices reference received quantities per line. The API rejects duplicate supplier invoice
+numbers per organization, revalidates that invoiced quantity does not exceed received quantity, and
+recomputes subtotal, tax, and total from the purchase order snapshots. A deferred constraint trigger
+repeats the over-invoice check at commit.
+
+Purchase returns require an `Idempotency-Key` header and a reason of `DAMAGED`, `EXPIRED`,
+`WRONG_ITEM`, `EXCESS`, `QUALITY`, or `OTHER`. A return validates both the unreturned received
+quantity and the current branch stock, locks inventory, writes negative `RETURN` movements with
+reason `PURCHASE_RETURN`, and updates returned counters. Returns that would drive stock negative
+fail with `409 CONFLICT` and an `INSUFFICIENT_STOCK` detail. Purchase documents and all stock
+movements are append-only; mutable status transitions are the only updates.
 
 ### POS checkout and sales
 
@@ -434,21 +511,26 @@ composite foreign keys and catalog constraints. The inventory-invariants migrati
 provisioning, ledger application, negative-stock protection, and append-only enforcement. The POS
 migration adds customers, tax settings, sales, sale items, captured payments, invoices, the sale
 link on stock movements, customer permissions, GST backfill, invoice and payment checks, deferred
-sale-total validation, financial immutability, and append-only sale/invoice triggers.
+sale-total validation, financial immutability, and append-only sale/invoice triggers. The purchasing
+migration adds suppliers, purchase orders and items, goods receipts, supplier invoices, purchase
+returns, document sequences, purchasing permissions, tenant-safe composite foreign keys,
+draft-edit guards, document immutability triggers, and the deferred over-invoice constraint. A
+follow-up migration allows draft orders to change branch, supplier, and financial fields.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
 
 The development seed is idempotent and creates:
 
-| Organization     | Slug               | Accounts                                                                   | Demo data                                 |
-| ---------------- | ------------------ | -------------------------------------------------------------------------- | ----------------------------------------- |
-| Riverside Market | `riverside-market` | `owner@riverside.test`, `manager@riverside.test`, `cashier@riverside.test` | Produce, Beverages, Bakery, two customers |
-| Summit Outdoors  | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware, two customers         |
+| Organization     | Slug               | Accounts                                                                   | Demo data                                                  |
+| ---------------- | ------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Riverside Market | `riverside-market` | `owner@riverside.test`, `manager@riverside.test`, `cashier@riverside.test` | Produce, Beverages, Bakery, two customers, three suppliers |
+| Summit Outdoors  | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware, two customers, two suppliers           |
 
 Each organization receives demonstration products, an opening stock movement on its `MAIN` branch,
-and a default GST setting. Every seed account uses `SEED_PASSWORD`. The seed refuses to run in
-production and never prints the password or password hash.
+a default GST setting, supplier records, and one ordered demo purchase order. Every seed account uses
+`SEED_PASSWORD`. The seed refuses to run in production and never prints the password or password
+hash.
 
 Money values use PostgreSQL `NUMERIC` with `decimal.js`, and the API transports decimals as strings.
 Prices and monetary totals are stored as `DECIMAL(14,4)`, quantities as `DECIMAL(14,3)`, and tax
@@ -490,6 +572,14 @@ docker compose exec postgres createdb -U retailflow retailflow_test
   behavior.
 - Atomic invoice numbering under concurrency, barcode search, customer CRUD, GST setting
   permissions, cashier boundaries, and POS tenant isolation.
+- Supplier registration, normalized duplicates, updates, cashier restrictions, and cross-tenant
+  isolation.
+- Purchase draft editing, order/cancel transitions, status guards, partial and full receiving,
+  receipt idempotency, over-receive rejection, and concurrent receipts against one order.
+- Supplier invoice totals, due dates, duplicate numbers, over-invoice rejection, and filtered
+  invoice history.
+- Purchase returns, returnable and stock guards, idempotent retries, ledger link integrity, and
+  purchase audit actions.
 
 ## Quality gates
 
@@ -501,8 +591,9 @@ npm run verify
 
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, POS calculation,
-checkout concurrency, invoice preservation, and cross-tenant isolation. The workspace also builds
-cleanly with strict TypeScript and zero lint warnings.
+checkout concurrency, invoice preservation, purchasing, receiving, supplier invoices, purchase
+returns, and cross-tenant isolation. The workspace also builds cleanly with strict TypeScript and
+zero lint warnings.
 
 ## Current boundaries
 
@@ -511,12 +602,14 @@ Not implemented yet, by design:
 - Invitations, email verification, password reset, MFA, and SSO.
 - Custom roles beyond the fixed system role catalog.
 - Branch-scoped membership assignments and per-branch authorization.
-- Product images, variants, bundles, suppliers, purchase orders, transfers, and stock counts.
-- Returns, refunds, sale voids, credit notes, exchanges, and offline checkout.
+- Product images, variants, bundles, transfers, and stock counts.
+- Sales returns, refunds, sale voids, credit notes, exchanges, and offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
-- Catalog, inventory, customer, and GST settings management screens beyond the POS register.
+- Catalog, inventory, customer, GST settings, supplier, and purchase management screens beyond the
+  supplier, purchase-order, and purchase-history screens.
 - Reporting, exports, end-of-day reconciliation, and analytics dashboards.
 
-Sales, payments, invoices, and stock movements are intentionally append-only. Returns and voids
-should be added as reversal records with their own audit trail rather than by mutating completed
-sales.
+Sales, payments, invoices, and stock movements are intentionally append-only. Purchase documents are
+also append-only apart from their explicit status and received/returned counters. Sales returns and
+voids should be added as reversal records with their own audit trail rather than by mutating
+completed sales.

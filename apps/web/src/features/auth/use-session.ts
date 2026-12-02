@@ -38,6 +38,8 @@ export function useLogoutMutation() {
       queryClient.setQueryData(sessionQueryKey, null);
       queryClient.removeQueries({ queryKey: ['pos'] });
       queryClient.removeQueries({ queryKey: ['sales'] });
+      queryClient.removeQueries({ queryKey: ['suppliers'] });
+      queryClient.removeQueries({ queryKey: ['purchases'] });
     },
   });
 }

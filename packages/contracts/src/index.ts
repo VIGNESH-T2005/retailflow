@@ -5,4 +5,6 @@ export * from './health.js';
 export * from './inventory.js';
 export * from './pagination.js';
 export * from './pos-calculation.js';
+export * from './purchasing-calculation.js';
+export * from './purchasing.js';
 export * from './sales.js';

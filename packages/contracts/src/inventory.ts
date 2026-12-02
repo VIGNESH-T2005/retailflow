@@ -20,6 +20,7 @@ export const stockAdjustmentReasonSchema = z.enum([
   'LOSS',
   'RECEIPT',
   'CUSTOMER_RETURN',
+  'PURCHASE_RETURN',
   'CORRECTION',
   'OTHER',
 ]);

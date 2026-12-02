@@ -5,7 +5,10 @@ import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
 import { OverviewPage } from '@/pages/overview-page';
 import { PosPage } from '@/pages/pos-page';
+import { PurchaseHistoryPage } from '@/pages/purchase-history-page';
+import { PurchasesPage } from '@/pages/purchases-page';
 import { RouteErrorPage } from '@/pages/route-error-page';
+import { SuppliersPage } from '@/pages/suppliers-page';
 import { SystemPage } from '@/pages/system-page';
 
 export const router = createBrowserRouter([
@@ -32,6 +35,21 @@ export const router = createBrowserRouter([
         path: 'pos',
         element: <PosPage />,
         handle: { title: 'Point of sale' },
+      },
+      {
+        path: 'suppliers',
+        element: <SuppliersPage />,
+        handle: { title: 'Suppliers' },
+      },
+      {
+        path: 'purchases',
+        element: <PurchasesPage />,
+        handle: { title: 'Purchase orders' },
+      },
+      {
+        path: 'purchase-history',
+        element: <PurchaseHistoryPage />,
+        handle: { title: 'Purchase history' },
       },
       {
         path: 'system',

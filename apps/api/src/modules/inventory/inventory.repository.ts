@@ -154,16 +154,32 @@ export function createStockMovement(
       | 'LOSS'
       | 'RECEIPT'
       | 'CUSTOMER_RETURN'
+      | 'PURCHASE_RETURN'
       | 'CORRECTION'
       | 'OTHER'
       | null;
     quantityDelta: string;
     note: string | null;
     createdByUserId: string | null;
+    purchaseReceiptId?: string | undefined;
+    purchaseReturnId?: string | undefined;
   },
 ) {
+  const data: Prisma.StockMovementUncheckedCreateInput = {
+    organizationId: input.organizationId,
+    branchId: input.branchId,
+    productId: input.productId,
+    type: input.type,
+    reason: input.reason,
+    quantityDelta: input.quantityDelta,
+    note: input.note,
+    createdByUserId: input.createdByUserId,
+    ...(input.purchaseReceiptId ? { purchaseReceiptId: input.purchaseReceiptId } : {}),
+    ...(input.purchaseReturnId ? { purchaseReturnId: input.purchaseReturnId } : {}),
+  };
+
   return database.stockMovement.create({
-    data: input,
+    data,
     select: stockMovementSelect,
   });
 }
@@ -188,6 +204,7 @@ export interface MovementListFilters {
     | 'LOSS'
     | 'RECEIPT'
     | 'CUSTOMER_RETURN'
+    | 'PURCHASE_RETURN'
     | 'CORRECTION'
     | 'OTHER'
     | undefined;

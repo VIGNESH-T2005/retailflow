@@ -4,7 +4,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ReceiptText,
   ScanBarcode,
+  ShoppingCart,
+  Truck,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -28,6 +31,9 @@ interface NavigationItem {
 const navigation: NavigationItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/pos', label: 'Point of sale', icon: ScanBarcode },
+  { to: '/suppliers', label: 'Suppliers', icon: Truck },
+  { to: '/purchases', label: 'Purchase orders', icon: ShoppingCart },
+  { to: '/purchase-history', label: 'Purchase history', icon: ReceiptText },
   { to: '/system', label: 'System status', icon: Activity },
 ];
 
@@ -102,21 +108,21 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <div className="rounded-xl border border-sidebar-border bg-background/40 p-3">
           <div className="flex items-center justify-between gap-2">
             <Badge variant="success" className="px-2 py-0.5 text-[0.6875rem]">
-              Phase 4
+              Phase 5
             </Badge>
             <span className="text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase">
-              POS checkout
+              Purchasing
             </span>
           </div>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            Barcode checkout, GST, split payments, invoices, and a stock-safe ledger.
+            Supplier directory, purchase orders, stock receiving, invoices, and returns.
           </p>
           <Link
-            to="/pos"
+            to="/purchases"
             onClick={onNavigate}
             className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
           >
-            Open register
+            Open purchasing
             <ArrowUpRight className="size-3" aria-hidden="true" />
           </Link>
         </div>
@@ -190,7 +196,7 @@ export function AppShell() {
 
           <div className="ml-auto flex items-center gap-2">
             <Badge variant="outline" className="hidden md:inline-flex">
-              POS build
+              Purchasing build
             </Badge>
             <HealthStatusPill />
             {user ? (
@@ -248,7 +254,7 @@ export function AppShell() {
         <footer className="border-t border-border/70 px-4 py-5 sm:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <span>RetailFlow · multi-tenant retail operations platform</span>
-            <span>Phase 4 · POS checkout · API v1</span>
+            <span>Phase 5 · Purchasing · API v1</span>
           </div>
         </footer>
       </div>

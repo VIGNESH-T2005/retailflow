@@ -70,6 +70,17 @@ interface SeedCustomer {
   address: string;
 }
 
+interface SeedSupplier {
+  name: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  gstin?: string;
+  address: string;
+  paymentTermsDays: number;
+  notes?: string;
+}
+
 interface SeedOrganization {
   name: string;
   slug: string;
@@ -79,6 +90,7 @@ interface SeedOrganization {
   branches: SeedBranch[];
   categories: SeedCategory[];
   customers: SeedCustomer[];
+  suppliers: SeedSupplier[];
 }
 
 const organizations: SeedOrganization[] = [
@@ -109,6 +121,34 @@ const organizations: SeedOrganization[] = [
         email: 'priya.sharma@example.test',
         gstin: '27AAPFU0939F1ZV',
         address: '14 Market Street, Riverside',
+      },
+    ],
+    suppliers: [
+      {
+        name: 'Hudson Valley Produce',
+        contactName: 'Dana Whitfield',
+        phone: '5550102001',
+        email: 'orders@hudsonvalleyproduce.test',
+        gstin: '27AAPFU0939F1ZV',
+        address: '42 Orchard Lane, Kingston',
+        paymentTermsDays: 30,
+        notes: 'Fresh produce delivered Tuesday and Friday mornings.',
+      },
+      {
+        name: 'Riverside Dairy Co.',
+        contactName: 'Miguel Santos',
+        phone: '5550102002',
+        email: 'dispatch@riversidedairy.test',
+        address: '8 Creamery Road, Riverside',
+        paymentTermsDays: 15,
+      },
+      {
+        name: 'Artisan Bakehouse',
+        contactName: 'Nora Kim',
+        phone: '5550102003',
+        email: 'wholesale@artisanbakehouse.test',
+        address: '19 Mill Street, Riverside',
+        paymentTermsDays: 7,
       },
     ],
     categories: [
@@ -191,6 +231,26 @@ const organizations: SeedOrganization[] = [
         address: '88 Trailhead Road, Summit',
       },
     ],
+    suppliers: [
+      {
+        name: 'Alpine Gear Supply',
+        contactName: 'Tessa Brooks',
+        phone: '5550202001',
+        email: 'sales@alpinegearsupply.test',
+        gstin: '29AABCU9603R1ZM',
+        address: '120 Basecamp Drive, Denver',
+        paymentTermsDays: 45,
+        notes: 'Outdoor hardgoods and seasonal camping inventory.',
+      },
+      {
+        name: 'Summit Packaging',
+        contactName: 'Leo Martin',
+        phone: '5550202002',
+        email: 'hello@summitpackaging.test',
+        address: '5 Container Way, Denver',
+        paymentTermsDays: 30,
+      },
+    ],
     categories: [
       {
         name: 'Camping',
@@ -230,9 +290,33 @@ const organizations: SeedOrganization[] = [
   },
 ];
 
+interface SeededProduct {
+  id: string;
+  name: string;
+  sku: string;
+  unit: ProductUnit;
+  costPrice: string;
+  taxCategory: TaxCategory;
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+function money(value: number): string {
+  return value.toFixed(4);
+}
+
+function taxRateBps(category: TaxCategory): number {
+  if (category === 'STANDARD') {
+    return 1800;
+  }
+
+  return category === 'REDUCED' ? 500 : 0;
+}
+
 async function seed(): Promise<void> {
   const passwordHashByEmail = new Map<string, string>();
-
   for (const organization of organizations) {
     const createdOrganization = await prisma.organization.upsert({
       where: { slug: organization.slug },
@@ -373,6 +457,7 @@ async function seed(): Promise<void> {
     }
 
     let productCount = 0;
+    const seededProducts: SeededProduct[] = [];
 
     for (const category of organization.categories) {
       const createdCategory = await prisma.category.upsert({
@@ -455,11 +540,138 @@ async function seed(): Promise<void> {
         }
 
         productCount += 1;
+        seededProducts.push({
+          id: createdProduct.id,
+          name: product.name,
+          sku: product.sku,
+          unit: product.unit,
+          costPrice: product.costPrice,
+          taxCategory: product.taxCategory,
+        });
+      }
+    }
+
+    const supplierIds = new Map<string, string>();
+    for (const supplier of organization.suppliers) {
+      const createdSupplier = await prisma.supplier.upsert({
+        where: {
+          organizationId_nameKey: {
+            organizationId: createdOrganization.id,
+            nameKey: normalizeNameKey(supplier.name),
+          },
+        },
+        update: {
+          contactName: supplier.contactName,
+          phone: supplier.phone,
+          email: supplier.email,
+          gstin: supplier.gstin ?? null,
+          address: supplier.address,
+          paymentTermsDays: supplier.paymentTermsDays,
+          notes: supplier.notes ?? null,
+          status: 'ACTIVE',
+        },
+        create: {
+          organizationId: createdOrganization.id,
+          name: supplier.name,
+          nameKey: normalizeNameKey(supplier.name),
+          contactName: supplier.contactName,
+          phone: supplier.phone,
+          email: supplier.email,
+          gstin: supplier.gstin ?? null,
+          address: supplier.address,
+          paymentTermsDays: supplier.paymentTermsDays,
+          notes: supplier.notes ?? null,
+        },
+        select: { id: true },
+      });
+
+      supplierIds.set(supplier.name, createdSupplier.id);
+    }
+
+    const primarySupplier = organization.suppliers[0];
+    const primaryProduct = seededProducts[0];
+    const primarySupplierId = primarySupplier ? supplierIds.get(primarySupplier.name) : undefined;
+
+    if (primarySupplierId && primaryProduct) {
+      const seedNote = 'Development seed purchase order.';
+      const existingOrder = await prisma.purchaseOrder.findFirst({
+        where: {
+          organizationId: createdOrganization.id,
+          supplierId: primarySupplierId,
+          notes: seedNote,
+        },
+        select: { id: true },
+      });
+
+      if (!existingOrder) {
+        const quantity = 10;
+        const gross = roundMoney(Number(primaryProduct.costPrice) * quantity);
+        const rate = taxRateBps(primaryProduct.taxCategory);
+        const tax = roundMoney((gross * rate) / 10_000);
+        const lineTotal = roundMoney(gross + tax);
+
+        const sequence = await prisma.purchaseSequence.upsert({
+          where: { organizationId: createdOrganization.id },
+          update: { lastOrderNumber: { increment: 1 } },
+          create: {
+            organizationId: createdOrganization.id,
+            lastOrderNumber: 1,
+          },
+          select: { lastOrderNumber: true },
+        });
+        const orderNumber = `PO-${String(sequence.lastOrderNumber).padStart(6, '0')}`;
+
+        const order = await prisma.purchaseOrder.create({
+          data: {
+            organizationId: createdOrganization.id,
+            branchId: mainBranchId,
+            supplierId: primarySupplierId,
+            orderNumber,
+            sequence: sequence.lastOrderNumber,
+            status: 'DRAFT',
+            currency: organization.currency,
+            subtotal: money(gross),
+            taxTotal: money(tax),
+            total: money(lineTotal),
+            notes: seedNote,
+            createdByUserId: ownerUserId,
+          },
+          select: { id: true },
+        });
+
+        await prisma.purchaseOrderItem.create({
+          data: {
+            organizationId: createdOrganization.id,
+            purchaseOrderId: order.id,
+            productId: primaryProduct.id,
+            name: primaryProduct.name,
+            sku: primaryProduct.sku,
+            unit: primaryProduct.unit,
+            quantityOrdered: quantity.toFixed(3),
+            unitCost: primaryProduct.costPrice,
+            taxCategory: primaryProduct.taxCategory,
+            taxRateBps: rate,
+            taxAmount: money(tax),
+            lineTotal: money(lineTotal),
+          },
+          select: { id: true },
+        });
+
+        await prisma.purchaseOrder.update({
+          where: {
+            organizationId_id: {
+              organizationId: createdOrganization.id,
+              id: order.id,
+            },
+          },
+          data: { status: 'ORDERED', orderedAt: new Date() },
+          select: { id: true },
+        });
       }
     }
 
     process.stdout.write(
-      `Seeded ${createdOrganization.name} (${createdOrganization.slug}) with ${organization.users.length} users, ${organization.categories.length} categories, ${productCount} products, and ${customerCount} customers.\n`,
+      `Seeded ${createdOrganization.name} (${createdOrganization.slug}) with ${organization.users.length} users, ${organization.categories.length} categories, ${productCount} products, ${customerCount} customers, and ${organization.suppliers.length} suppliers.\n`,
     );
   }
 }

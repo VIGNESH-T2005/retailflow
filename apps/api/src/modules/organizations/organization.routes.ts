@@ -17,9 +17,15 @@ import { categoryRouter } from '../catalog/category.routes.js';
 import { productRouter } from '../catalog/product.routes.js';
 import { customerRouter } from '../customers/customer.routes.js';
 import { inventoryRouter } from '../inventory/inventory.routes.js';
+import {
+  purchaseReturnRouter,
+  supplierInvoiceRouter,
+} from '../purchasing/purchase-history.routes.js';
+import { purchaseRouter } from '../purchasing/purchase.routes.js';
 import { posRouter } from '../sales/pos.routes.js';
 import { saleRouter } from '../sales/sale.routes.js';
 import { taxSettingRouter } from '../sales/tax-setting.routes.js';
+import { supplierRouter } from '../suppliers/supplier.routes.js';
 import * as organizationService from './organization.service.js';
 
 function requireAuth(request: Request): AuthContext {
@@ -78,8 +84,12 @@ organizationRouter.use('/:orgId', authenticate, resolveTenant);
 organizationRouter.use('/:orgId/categories', categoryRouter);
 organizationRouter.use('/:orgId/products', productRouter);
 organizationRouter.use('/:orgId/customers', customerRouter);
+organizationRouter.use('/:orgId/suppliers', supplierRouter);
 organizationRouter.use('/:orgId/inventory', inventoryRouter);
 organizationRouter.use('/:orgId/tax-settings', taxSettingRouter);
+organizationRouter.use('/:orgId/purchases', purchaseRouter);
+organizationRouter.use('/:orgId/purchase-invoices', supplierInvoiceRouter);
+organizationRouter.use('/:orgId/purchase-returns', purchaseReturnRouter);
 organizationRouter.use('/:orgId/sales', saleRouter);
 organizationRouter.use('/:orgId/pos', posRouter);
 

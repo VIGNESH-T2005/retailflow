@@ -43,9 +43,9 @@ const foundationItems = [
 ] as const;
 
 const nextMilestoneItems = [
-  'Returns, refunds, and sale voids as append-only reversal records',
+  'Sales returns, refunds, and voids as append-only reversal records',
   'End-of-day reconciliation and sales reporting',
-  'Catalog, inventory, customer, and GST management screens',
+  'Catalog, inventory, customer, GST, and supplier management screens',
   'Offline checkout and payment terminal integrations',
 ] as const;
 
@@ -71,25 +71,25 @@ export function OverviewPage() {
         <div className="relative max-w-3xl">
           <Badge variant="outline" className="border-primary/25 bg-primary/10 text-primary">
             <Sparkles aria-hidden="true" />
-            Phase 4 · POS checkout
+            Phase 5 · Purchasing
           </Badge>
           <h1 className="mt-5 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-            RetailFlow is ready to sell.
+            RetailFlow now closes the stock loop.
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-            The register now connects barcode scanning, exact GST, split payments, invoices, and a
-            stock-safe ledger to the same multi-tenant foundation.
+            Suppliers, purchase orders, idempotent goods receipts, supplier invoices, and purchase
+            returns now feed the same tenant-safe, append-only inventory ledger as checkout.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild>
-              <Link to="/pos">
-                Open point of sale
+              <Link to="/purchases">
+                Open purchasing
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
             <Button variant="outline" asChild>
-              <Link to="/system">
-                View system status
+              <Link to="/suppliers">
+                Manage suppliers
                 <ExternalLink aria-hidden="true" />
               </Link>
             </Button>
@@ -104,7 +104,7 @@ export function OverviewPage() {
           <CardHeader>
             <CardTitle className="text-base">What is in the workspace</CardTitle>
             <CardDescription>
-              A working foundation plus catalog, inventory, customers, and point-of-sale checkout.
+              A working foundation plus catalog, inventory, POS checkout, and purchasing.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -126,11 +126,11 @@ export function OverviewPage() {
           <CardHeader>
             <div className="flex items-center gap-2">
               <Badge variant="muted">Next</Badge>
-              <span className="text-xs text-muted-foreground">Phase 5</span>
+              <span className="text-xs text-muted-foreground">Phase 6</span>
             </div>
             <CardTitle className="text-base">Lifecycle and reporting</CardTitle>
             <CardDescription>
-              Extend the immutable sale ledger with reversals, reconciliation, and operations views.
+              Extend the immutable ledgers with reversals, reconciliation, and operations views.
             </CardDescription>
           </CardHeader>
           <CardContent>
