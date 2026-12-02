@@ -15,7 +15,11 @@ import { resolveTenant } from '../../middleware/tenant.js';
 import type { AuthContext, TenantContext } from '../../types/auth.js';
 import { categoryRouter } from '../catalog/category.routes.js';
 import { productRouter } from '../catalog/product.routes.js';
+import { customerRouter } from '../customers/customer.routes.js';
 import { inventoryRouter } from '../inventory/inventory.routes.js';
+import { posRouter } from '../sales/pos.routes.js';
+import { saleRouter } from '../sales/sale.routes.js';
+import { taxSettingRouter } from '../sales/tax-setting.routes.js';
 import * as organizationService from './organization.service.js';
 
 function requireAuth(request: Request): AuthContext {
@@ -73,7 +77,11 @@ organizationRouter.use('/:orgId', authenticate, resolveTenant);
 
 organizationRouter.use('/:orgId/categories', categoryRouter);
 organizationRouter.use('/:orgId/products', productRouter);
+organizationRouter.use('/:orgId/customers', customerRouter);
 organizationRouter.use('/:orgId/inventory', inventoryRouter);
+organizationRouter.use('/:orgId/tax-settings', taxSettingRouter);
+organizationRouter.use('/:orgId/sales', saleRouter);
+organizationRouter.use('/:orgId/pos', posRouter);
 
 organizationRouter.get(
   '/:orgId',

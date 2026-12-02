@@ -42,6 +42,35 @@ export function formatLatency(milliseconds: number): string {
   return `${(milliseconds / 1_000).toFixed(2)} s`;
 }
 
+export function formatCurrency(value: string | number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(typeof value === 'string' ? Number(value) : value);
+  } catch {
+    return `${currency} ${value}`;
+  }
+}
+
+export function formatDateTime(value: string, timeZone?: string): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      ...(timeZone ? { timeZone } : {}),
+    }).format(new Date(value));
+  } catch {
+    return new Date(value).toLocaleString();
+  }
+}
+
+export function formatTaxRate(basisPoints: number): string {
+  return `${(basisPoints / 100).toFixed(basisPoints % 100 === 0 ? 0 : 2)}%`;
+}
+
 export function getErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
     return error.message;

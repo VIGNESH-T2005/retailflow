@@ -97,6 +97,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions<T>)
 
   try {
     response = await fetch(buildUrl(path), {
+      credentials: 'include',
       ...requestInit,
       headers: requestHeaders,
       signal: controller.signal,

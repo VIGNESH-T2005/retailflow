@@ -17,6 +17,10 @@ export const AUDIT_ACTIONS = {
   PRODUCT_UPDATED: 'product.updated',
   PRODUCT_ARCHIVED: 'product.archived',
   STOCK_ADJUSTED: 'inventory.adjusted',
+  CUSTOMER_CREATED: 'customer.created',
+  CUSTOMER_UPDATED: 'customer.updated',
+  TAX_SETTINGS_UPDATED: 'tax_settings.updated',
+  SALE_COMPLETED: 'sale.completed',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

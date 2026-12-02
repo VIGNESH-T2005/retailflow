@@ -22,6 +22,7 @@ import {
   createBranch,
   createMembership,
   createOrganization,
+  createTaxSetting,
   deleteMembership,
   findBranchByCode,
   findMembershipById,
@@ -139,6 +140,8 @@ export async function createOrganizationForUser(
     if (!ownerRole) {
       throw new Error('Owner role was not created.');
     }
+
+    await createTaxSetting(transaction, created.id, created.name);
 
     await createMembership(transaction, {
       organizationId: created.id,

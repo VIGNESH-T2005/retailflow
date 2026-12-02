@@ -69,6 +69,17 @@ export function createOrganization(
   });
 }
 
+export function createTaxSetting(
+  database: DatabaseClient,
+  organizationId: string,
+  legalName: string,
+) {
+  return database.taxSetting.create({
+    data: { organizationId, legalName, updatedAt: new Date() },
+    select: { organizationId: true },
+  });
+}
+
 export function findUserByEmail(database: DatabaseClient, email: string) {
   return database.user.findUnique({
     where: { email },

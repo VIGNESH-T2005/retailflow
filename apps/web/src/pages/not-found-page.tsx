@@ -17,8 +17,8 @@ export function NotFoundPage() {
           </Badge>
           <h1 className="mt-3 text-2xl font-semibold tracking-tight">Page not found</h1>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
-            The page may have moved, or the link is incomplete. Only the Phase 1 foundation routes
-            exist today.
+            The page may have moved, or the link is incomplete. Use the overview to return to the
+            register.
           </p>
           <Button asChild className="mt-6">
             <Link to="/">

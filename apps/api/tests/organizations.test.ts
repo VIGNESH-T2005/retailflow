@@ -375,6 +375,8 @@ describe('organizations and memberships', () => {
     const cashier = roles.find((role) => role.key === 'cashier');
     expect(cashier?.permissions).toEqual([
       'branch:read',
+      'customer:manage',
+      'customer:read',
       'organization:read',
       'product:read',
       'sale:create',

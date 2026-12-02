@@ -62,6 +62,14 @@ interface SeedCategory {
   products: SeedProduct[];
 }
 
+interface SeedCustomer {
+  name: string;
+  phone: string;
+  email: string;
+  gstin?: string;
+  address: string;
+}
+
 interface SeedOrganization {
   name: string;
   slug: string;
@@ -70,6 +78,7 @@ interface SeedOrganization {
   users: SeedUser[];
   branches: SeedBranch[];
   categories: SeedCategory[];
+  customers: SeedCustomer[];
 }
 
 const organizations: SeedOrganization[] = [
@@ -86,6 +95,21 @@ const organizations: SeedOrganization[] = [
     branches: [
       { name: 'Riverside Main', code: 'MAIN' },
       { name: 'Riverside North', code: 'NORTH' },
+    ],
+    customers: [
+      {
+        name: 'Walk-in Customer',
+        phone: '5550101001',
+        email: 'walkin@riverside.test',
+        address: 'Riverside Main counter',
+      },
+      {
+        name: 'Priya Sharma',
+        phone: '5550101002',
+        email: 'priya.sharma@example.test',
+        gstin: '27AAPFU0939F1ZV',
+        address: '14 Market Street, Riverside',
+      },
     ],
     categories: [
       {
@@ -152,6 +176,21 @@ const organizations: SeedOrganization[] = [
       { email: 'cashier@summit.test', displayName: 'Jordan Cashier', roleKey: 'cashier' },
     ],
     branches: [{ name: 'Summit Flagship', code: 'MAIN' }],
+    customers: [
+      {
+        name: 'Walk-in Customer',
+        phone: '5550202001',
+        email: 'walkin@summit.test',
+        address: 'Summit Flagship counter',
+      },
+      {
+        name: 'Arjun Patel',
+        phone: '5550202002',
+        email: 'arjun.patel@example.test',
+        gstin: '29AABCU9603R1ZM',
+        address: '88 Trailhead Road, Summit',
+      },
+    ],
     categories: [
       {
         name: 'Camping',
@@ -294,6 +333,45 @@ async function seed(): Promise<void> {
       throw new Error(`Organization ${organization.slug} did not provision a MAIN branch.`);
     }
 
+    await prisma.taxSetting.upsert({
+      where: { organizationId: createdOrganization.id },
+      update: {},
+      create: {
+        organizationId: createdOrganization.id,
+        legalName: organization.name,
+        address: organization.branches[0]?.name ?? null,
+      },
+      select: { organizationId: true },
+    });
+
+    let customerCount = 0;
+
+    for (const customer of organization.customers) {
+      const existingCustomer = await prisma.customer.findFirst({
+        where: {
+          organizationId: createdOrganization.id,
+          phone: customer.phone,
+        },
+        select: { id: true },
+      });
+
+      if (!existingCustomer) {
+        await prisma.customer.create({
+          data: {
+            organizationId: createdOrganization.id,
+            name: customer.name,
+            phone: customer.phone,
+            email: customer.email,
+            gstin: customer.gstin ?? null,
+            address: customer.address,
+          },
+          select: { id: true },
+        });
+      }
+
+      customerCount += 1;
+    }
+
     let productCount = 0;
 
     for (const category of organization.categories) {
@@ -381,7 +459,7 @@ async function seed(): Promise<void> {
     }
 
     process.stdout.write(
-      `Seeded ${createdOrganization.name} (${createdOrganization.slug}) with ${organization.users.length} users, ${organization.categories.length} categories, and ${productCount} products.\n`,
+      `Seeded ${createdOrganization.name} (${createdOrganization.slug}) with ${organization.users.length} users, ${organization.categories.length} categories, ${productCount} products, and ${customerCount} customers.\n`,
     );
   }
 }

@@ -1,5 +1,5 @@
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/client';
-import type { ApiErrorCode, ApiErrorDetail } from '@retailflow/contracts';
+import { PosCalculationError, type ApiErrorCode, type ApiErrorDetail } from '@retailflow/contracts';
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { AppError } from '../lib/app-error.js';
@@ -69,6 +69,21 @@ function normalizeError(error: unknown): NormalizedError {
       code: error.code,
       message: error.message,
       details: error.details ? [...error.details] : undefined,
+    };
+  }
+
+  if (error instanceof PosCalculationError) {
+    return {
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: error.message,
+      details: [
+        {
+          ...(error.field ? { field: error.field } : {}),
+          code: error.code,
+          message: error.message,
+        },
+      ],
     };
   }
 

@@ -1,0 +1,67 @@
+import {
+  checkoutRequestSchema,
+  idempotencyKeySchema,
+  salesListQuerySchema,
+} from '@retailflow/contracts';
+import { Router } from 'express';
+import { AppError } from '../../lib/app-error.js';
+import { getRequestMetadata } from '../../lib/request-metadata.js';
+import { parseUuidParam, requireAuth, requireTenant } from '../../lib/request-context.js';
+import { requirePermission } from '../../middleware/authorize.js';
+import * as saleService from './sale.service.js';
+
+export const saleRouter = Router();
+
+saleRouter.get('/', requirePermission('sale:create'), async (request, response) => {
+  const query = salesListQuerySchema.parse(request.query);
+  const result = await saleService.getSales(requireTenant(request), query);
+
+  response.status(200).json({ data: result.items, meta: result.meta });
+});
+
+saleRouter.post('/', requirePermission('sale:create'), async (request, response) => {
+  const auth = requireAuth(request);
+  const tenant = requireTenant(request);
+  const idempotencyHeader = request.header('Idempotency-Key');
+
+  if (!idempotencyHeader) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'The Idempotency-Key header is required.', [
+      {
+        field: 'Idempotency-Key',
+        code: 'REQUIRED',
+        message: 'Send a unique Idempotency-Key header for each checkout attempt.',
+      },
+    ]);
+  }
+
+  const idempotencyKey = idempotencyKeySchema.parse(idempotencyHeader);
+  const input = checkoutRequestSchema.parse(request.body);
+  const result = await saleService.checkoutSale(
+    tenant,
+    auth.user.id,
+    idempotencyKey,
+    input,
+    getRequestMetadata(request),
+  );
+
+  if (result.replay) {
+    response.setHeader('Idempotent-Replay', 'true');
+  }
+
+  response.setHeader('Location', `/api/v1/orgs/${tenant.organizationId}/sales/${result.sale.id}`);
+  response.status(result.replay ? 200 : 201).json({ data: result.sale });
+});
+
+saleRouter.get('/:saleId', requirePermission('sale:create'), async (request, response) => {
+  const saleId = parseUuidParam(request.params.saleId, 'Sale not found.');
+  const sale = await saleService.getSale(requireTenant(request), saleId);
+
+  response.status(200).json({ data: sale });
+});
+
+saleRouter.get('/:saleId/invoice', requirePermission('sale:create'), async (request, response) => {
+  const saleId = parseUuidParam(request.params.saleId, 'Invoice not found.');
+  const invoice = await saleService.getInvoice(requireTenant(request), saleId);
+
+  response.status(200).json({ data: invoice });
+});

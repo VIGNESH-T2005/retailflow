@@ -14,6 +14,8 @@ export const PERMISSION_CATALOG = [
   { key: 'report:read', description: 'View reports' },
   { key: 'product:read', description: 'View products' },
   { key: 'product:manage', description: 'Manage products' },
+  { key: 'customer:read', description: 'View and search customers' },
+  { key: 'customer:manage', description: 'Create and update customers' },
   { key: 'inventory:adjust', description: 'Adjust stock levels' },
   { key: 'sale:create', description: 'Create sales' },
   { key: 'sale:refund', description: 'Refund sales' },
@@ -55,6 +57,8 @@ export const SYSTEM_ROLE_DEFINITIONS: Record<RoleKey, SystemRoleDefinition> = {
       'report:read',
       'product:read',
       'product:manage',
+      'customer:read',
+      'customer:manage',
       'inventory:adjust',
       'sale:create',
       'sale:refund',
@@ -72,6 +76,8 @@ export const SYSTEM_ROLE_DEFINITIONS: Record<RoleKey, SystemRoleDefinition> = {
       'report:read',
       'product:read',
       'product:manage',
+      'customer:read',
+      'customer:manage',
       'inventory:adjust',
       'sale:create',
       'sale:refund',
@@ -82,7 +88,14 @@ export const SYSTEM_ROLE_DEFINITIONS: Record<RoleKey, SystemRoleDefinition> = {
   cashier: {
     name: 'Cashier',
     description: 'Creates sales and views the catalog and branches.',
-    permissions: ['organization:read', 'branch:read', 'product:read', 'sale:create'],
+    permissions: [
+      'organization:read',
+      'branch:read',
+      'product:read',
+      'customer:read',
+      'customer:manage',
+      'sale:create',
+    ],
   },
 };
 

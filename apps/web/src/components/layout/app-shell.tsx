@@ -1,9 +1,19 @@
-import { Activity, ArrowUpRight, LayoutDashboard, Menu, X, type LucideIcon } from 'lucide-react';
+import {
+  Activity,
+  ArrowUpRight,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ScanBarcode,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useMatches } from 'react-router-dom';
+import { Link, NavLink, Outlet, useMatches, useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/brand-mark';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useLogoutMutation, useSession } from '@/features/auth/use-session';
 import { HealthStatusPill } from '@/features/health/health-status-pill';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from './theme-toggle';
@@ -17,6 +27,7 @@ interface NavigationItem {
 
 const navigation: NavigationItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/pos', label: 'Point of sale', icon: ScanBarcode },
   { to: '/system', label: 'System status', icon: Activity },
 ];
 
@@ -91,21 +102,21 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <div className="rounded-xl border border-sidebar-border bg-background/40 p-3">
           <div className="flex items-center justify-between gap-2">
             <Badge variant="success" className="px-2 py-0.5 text-[0.6875rem]">
-              Phase 1
+              Phase 4
             </Badge>
             <span className="text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase">
-              Foundation
+              POS checkout
             </span>
           </div>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            Identity, tenancy, and RBAC arrive in the next milestone.
+            Barcode checkout, GST, split payments, invoices, and a stock-safe ledger.
           </p>
           <Link
-            to="/system"
+            to="/pos"
             onClick={onNavigate}
             className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
           >
-            System details
+            Open register
             <ArrowUpRight className="size-3" aria-hidden="true" />
           </Link>
         </div>
@@ -122,11 +133,23 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell() {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const matches = useMatches();
+  const session = useSession();
+  const logout = useLogoutMutation();
+  const navigate = useNavigate();
   const pageTitle =
     [...matches]
       .reverse()
       .map((match) => pageTitleFromHandle(match.handle))
       .find((title): title is string => Boolean(title)) ?? 'RetailFlow';
+  const user = session.data?.user;
+
+  function handleSignOut(): void {
+    void logout.mutate(undefined, {
+      onSuccess: () => {
+        void navigate('/login', { replace: true });
+      },
+    });
+  }
 
   return (
     <div className="min-h-svh bg-background text-foreground lg:grid lg:grid-cols-[17.5rem_1fr]">
@@ -167,9 +190,42 @@ export function AppShell() {
 
           <div className="ml-auto flex items-center gap-2">
             <Badge variant="outline" className="hidden md:inline-flex">
-              Foundation build
+              POS build
             </Badge>
             <HealthStatusPill />
+            {user ? (
+              <div className="hidden items-center gap-2 rounded-lg border border-border/70 bg-card/60 py-1 pr-1 pl-2.5 sm:flex">
+                <div className="min-w-0 text-right">
+                  <p className="max-w-36 truncate text-xs font-medium">{user.displayName}</p>
+                  <p className="max-w-36 truncate text-[0.625rem] text-muted-foreground">
+                    {user.email}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground"
+                  onClick={handleSignOut}
+                  disabled={logout.isPending}
+                  aria-label="Sign out"
+                  title="Sign out"
+                >
+                  <LogOut aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
+            {user ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground sm:hidden"
+                onClick={handleSignOut}
+                disabled={logout.isPending}
+                aria-label="Sign out"
+              >
+                <LogOut aria-hidden="true" />
+              </Button>
+            ) : null}
             <ThemeToggle />
           </div>
         </header>
@@ -192,7 +248,7 @@ export function AppShell() {
         <footer className="border-t border-border/70 px-4 py-5 sm:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <span>RetailFlow · multi-tenant retail operations platform</span>
-            <span>Phase 1 foundation · API v1</span>
+            <span>Phase 4 · POS checkout · API v1</span>
           </div>
         </footer>
       </div>

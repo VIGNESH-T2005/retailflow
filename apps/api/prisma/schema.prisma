@@ -75,6 +75,27 @@ enum StockAdjustmentReason {
   OTHER
 }
 
+enum SaleStatus {
+  COMPLETED
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+}
+
+enum PaymentStatus {
+  CAPTURED
+  FAILED
+}
+
+enum InvoiceStatus {
+  ISSUED
+  VOIDED
+}
+
 model Organization {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
@@ -91,6 +112,11 @@ model Organization {
   products        Product[]
   inventoryLevels InventoryLevel[]
   stockMovements  StockMovement[]
+  customers       Customer[]
+  taxSetting      TaxSetting?
+  sales           Sale[]
+  payments        Payment[]
+  invoices        Invoice[]
   auditLogs       AuditLog[]
 
   @@map("organizations")
@@ -109,6 +135,7 @@ model Branch {
 
   inventoryLevels InventoryLevel[]
   stockMovements  StockMovement[]
+  sales           Sale[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -154,6 +181,7 @@ model Product {
   category        Category         @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
   inventoryLevels InventoryLevel[]
   stockMovements  StockMovement[]
+  saleItems       SaleItem[]
 
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])
@@ -187,6 +215,7 @@ model StockMovement {
   organizationId  String                 @map("organization_id") @db.Uuid
   branchId        String                 @map("branch_id") @db.Uuid
   productId       String                 @map("product_id") @db.Uuid
+  saleId          String?                @map("sale_id") @db.Uuid
   type            StockMovementType
   reason          StockAdjustmentReason?
   quantityDelta   Decimal                @map("quantity_delta") @db.Decimal(14, 3)
@@ -198,12 +227,163 @@ model StockMovement {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branch       Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
   product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  sale         Sale?        @relation(fields: [saleId], references: [id], onDelete: Restrict)
   createdBy    User?        @relation("StockMovementActor", fields: [createdByUserId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, createdAt])
   @@index([organizationId, branchId, createdAt])
   @@index([organizationId, productId, createdAt])
+  @@index([organizationId, saleId])
   @@map("stock_movements")
+}
+
+model Customer {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  phone          String?  @db.VarChar(32)
+  email          String?  @db.VarChar(254)
+  gstin          String?  @db.VarChar(32)
+  address        String?  @db.VarChar(500)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sales        Sale[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, name])
+  @@index([organizationId, phone])
+  @@map("customers")
+}
+
+model TaxSetting {
+  organizationId    String   @id @map("organization_id") @db.Uuid
+  legalName         String?  @map("legal_name") @db.VarChar(200)
+  gstin             String?  @db.VarChar(32)
+  address           String?  @db.VarChar(500)
+  standardRateBps   Int      @default(1800) @map("standard_rate_bps")
+  reducedRateBps    Int      @default(500) @map("reduced_rate_bps")
+  pricesIncludeTax  Boolean  @default(false) @map("prices_include_tax")
+  invoicePrefix     String   @default("INV") @map("invoice_prefix") @db.VarChar(16)
+  lastInvoiceNumber Int      @default(0) @map("last_invoice_number")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("tax_settings")
+}
+
+model Sale {
+  id               String     @id @default(uuid()) @db.Uuid
+  organizationId   String     @map("organization_id") @db.Uuid
+  branchId         String     @map("branch_id") @db.Uuid
+  customerId       String?    @map("customer_id") @db.Uuid
+  status           SaleStatus @default(COMPLETED)
+  currency         String     @db.Char(3)
+  subtotal         Decimal    @db.Decimal(14, 4)
+  discountTotal    Decimal    @map("discount_total") @db.Decimal(14, 4)
+  taxTotal         Decimal    @map("tax_total") @db.Decimal(14, 4)
+  total            Decimal    @db.Decimal(14, 4)
+  amountPaid       Decimal    @map("amount_paid") @db.Decimal(14, 4)
+  changeDue        Decimal    @default(0) @map("change_due") @db.Decimal(14, 4)
+  pricesIncludeTax Boolean    @map("prices_include_tax")
+  notes            String?    @db.VarChar(500)
+  idempotencyKey   String     @map("idempotency_key") @db.VarChar(128)
+  requestHash      String     @map("request_hash") @db.Char(64)
+  createdByUserId  String     @map("created_by_user_id") @db.Uuid
+  completedAt      DateTime   @map("completed_at") @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch         Branch          @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  customer       Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy      User            @relation("SaleCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  items          SaleItem[]
+  payments       Payment[]
+  invoice        Invoice?
+  stockMovements StockMovement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, branchId, createdAt])
+  @@index([organizationId, customerId])
+  @@map("sales")
+}
+
+model SaleItem {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  saleId         String      @map("sale_id") @db.Uuid
+  productId      String      @map("product_id") @db.Uuid
+  name           String      @db.VarChar(200)
+  sku            String      @db.VarChar(64)
+  barcode        String?     @db.VarChar(64)
+  unit           ProductUnit
+  quantity       Decimal     @db.Decimal(14, 3)
+  unitPrice      Decimal     @map("unit_price") @db.Decimal(14, 4)
+  grossAmount    Decimal     @map("gross_amount") @db.Decimal(14, 4)
+  discountAmount Decimal     @map("discount_amount") @db.Decimal(14, 4)
+  netAmount      Decimal     @map("net_amount") @db.Decimal(14, 4)
+  taxCategory    TaxCategory @map("tax_category")
+  taxRateBps     Int         @map("tax_rate_bps")
+  taxAmount      Decimal     @map("tax_amount") @db.Decimal(14, 4)
+  lineTotal      Decimal     @map("line_total") @db.Decimal(14, 4)
+  costPrice      Decimal     @map("cost_price") @db.Decimal(14, 4)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sale    Sale    @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, saleId])
+  @@index([organizationId, productId])
+  @@map("sale_items")
+}
+
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  saleId          String        @map("sale_id") @db.Uuid
+  method          PaymentMethod
+  status          PaymentStatus @default(CAPTURED)
+  amount          Decimal       @db.Decimal(14, 4)
+  tenderedAmount  Decimal?      @map("tendered_amount") @db.Decimal(14, 4)
+  changeAmount    Decimal?      @map("change_amount") @db.Decimal(14, 4)
+  reference       String?       @db.VarChar(120)
+  createdByUserId String        @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sale         Sale         @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    User         @relation("PaymentCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, saleId])
+  @@index([organizationId, createdAt])
+  @@map("payments")
+}
+
+model Invoice {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  saleId         String        @map("sale_id") @db.Uuid
+  invoiceNumber  String        @map("invoice_number") @db.VarChar(32)
+  sequence       Int
+  status         InvoiceStatus @default(ISSUED)
+  currency       String        @db.Char(3)
+  snapshot       Json
+  issuedAt       DateTime      @map("issued_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sale         Sale         @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, saleId])
+  @@unique([organizationId, invoiceNumber])
+  @@index([organizationId, issuedAt])
+  @@map("invoices")
 }
 
 model User {
@@ -215,10 +395,12 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships    Membership[]
-  sessions       Session[]
-  stockMovements StockMovement[] @relation("StockMovementActor")
-  auditLogs      AuditLog[]      @relation("AuditActor")
+  memberships     Membership[]
+  sessions        Session[]
+  stockMovements  StockMovement[] @relation("StockMovementActor")
+  salesCreated    Sale[]          @relation("SaleCreator")
+  paymentsCreated Payment[]       @relation("PaymentCreator")
+  auditLogs       AuditLog[]      @relation("AuditActor")
 
   @@map("users")
 }

@@ -14,7 +14,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ServiceStatusCards } from '@/features/health/service-status-cards';
-import { webEnv } from '@/lib/env';
 
 const foundationItems = [
   {
@@ -44,10 +43,10 @@ const foundationItems = [
 ] as const;
 
 const nextMilestoneItems = [
-  'Organizations, branches, memberships, and branch assignments',
-  'JWT access tokens with rotating refresh cookies',
-  'Fixed RBAC roles with server-enforced permissions',
-  'Invitations, onboarding, and the audit-log foundation',
+  'Returns, refunds, and sale voids as append-only reversal records',
+  'End-of-day reconciliation and sales reporting',
+  'Catalog, inventory, customer, and GST management screens',
+  'Offline checkout and payment terminal integrations',
 ] as const;
 
 const commands = [
@@ -72,27 +71,27 @@ export function OverviewPage() {
         <div className="relative max-w-3xl">
           <Badge variant="outline" className="border-primary/25 bg-primary/10 text-primary">
             <Sparkles aria-hidden="true" />
-            Phase 1 · Foundation
+            Phase 4 · POS checkout
           </Badge>
           <h1 className="mt-5 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-            RetailFlow is connected end to end.
+            RetailFlow is ready to sell.
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-            The React client, Express API, shared contracts, and PostgreSQL database are running as
-            one workspace. Business modules start with identity and tenancy in Phase 2.
+            The register now connects barcode scanning, exact GST, split payments, invoices, and a
+            stock-safe ledger to the same multi-tenant foundation.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild>
-              <Link to="/system">
-                View system status
+              <Link to="/pos">
+                Open point of sale
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
             <Button variant="outline" asChild>
-              <a href={`${webEnv.apiBaseUrl}/health/live`} target="_blank" rel="noreferrer">
-                Open live endpoint
+              <Link to="/system">
+                View system status
                 <ExternalLink aria-hidden="true" />
-              </a>
+              </Link>
             </Button>
           </div>
         </div>
@@ -103,9 +102,9 @@ export function OverviewPage() {
       <div className="grid gap-6 xl:grid-cols-[1.45fr_1fr]">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">What is in the foundation</CardTitle>
+            <CardTitle className="text-base">What is in the workspace</CardTitle>
             <CardDescription>
-              Infrastructure that later modules will build on, without placeholder business screens.
+              A working foundation plus catalog, inventory, customers, and point-of-sale checkout.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -127,11 +126,11 @@ export function OverviewPage() {
           <CardHeader>
             <div className="flex items-center gap-2">
               <Badge variant="muted">Next</Badge>
-              <span className="text-xs text-muted-foreground">Milestone M1</span>
+              <span className="text-xs text-muted-foreground">Phase 5</span>
             </div>
-            <CardTitle className="text-base">Identity and tenancy</CardTitle>
+            <CardTitle className="text-base">Lifecycle and reporting</CardTitle>
             <CardDescription>
-              The next phase turns this foundation into a secure multi-tenant workspace.
+              Extend the immutable sale ledger with reversals, reconciliation, and operations views.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -179,9 +178,9 @@ export function OverviewPage() {
       <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/30 p-4 text-xs leading-5 text-muted-foreground">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
         <p>
-          Tenant isolation, authentication, and authorization are intentionally not implemented yet.
-          No business module is exposed until its permissions, audit coverage, and tests are in
-          place.
+          Tenant isolation, cookie sessions, permission checks, and audit logging are enforced by
+          the API and database. Checkout re-prices on the server, locks stock, and validates totals
+          again at commit before an invoice is issued.
         </p>
       </div>
     </div>
