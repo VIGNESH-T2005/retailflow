@@ -15,6 +15,7 @@ export const positiveQuantitySchema = quantitySchema.refine(
 );
 
 export const basisPointsSchema = z.number().int().min(0).max(10000);
+export const gstSchemeSchema = z.enum(['INTRA_STATE', 'INTER_STATE']);
 
 export const idempotencyKeySchema = z
   .string()
@@ -96,6 +97,7 @@ export const taxSettingSchema = z.object({
   standardRateBps: z.number().int(),
   reducedRateBps: z.number().int(),
   pricesIncludeTax: z.boolean(),
+  gstScheme: gstSchemeSchema,
   invoicePrefix: z.string(),
   updatedAt: z.iso.datetime(),
 });
@@ -108,6 +110,7 @@ export const updateTaxSettingRequestSchema = z
     standardRateBps: basisPointsSchema.optional(),
     reducedRateBps: basisPointsSchema.optional(),
     pricesIncludeTax: z.boolean().optional(),
+    gstScheme: gstSchemeSchema.optional(),
     invoicePrefix: z
       .string()
       .trim()
@@ -269,6 +272,7 @@ export const invoiceSnapshotSchema = z.object({
   issuedAt: z.iso.datetime(),
   currency: z.string().length(3),
   timezone: z.string(),
+  gstScheme: gstSchemeSchema.optional(),
   seller: z.object({
     legalName: z.string().nullable(),
     gstin: z.string().nullable(),
@@ -354,6 +358,7 @@ export type Customer = z.infer<typeof customerSchema>;
 export type CreateCustomerRequest = z.infer<typeof createCustomerRequestSchema>;
 export type UpdateCustomerRequest = z.infer<typeof updateCustomerRequestSchema>;
 export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
+export type GstScheme = z.infer<typeof gstSchemeSchema>;
 export type TaxSetting = z.infer<typeof taxSettingSchema>;
 export type UpdateTaxSettingRequest = z.infer<typeof updateTaxSettingRequestSchema>;
 export type PosProduct = z.infer<typeof posProductSchema>;

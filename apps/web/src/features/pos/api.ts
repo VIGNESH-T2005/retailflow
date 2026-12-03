@@ -13,6 +13,7 @@ import {
   type PosProduct,
   type Sale,
   type TaxSetting,
+  type UpdateTaxSettingRequest,
 } from '@retailflow/contracts';
 import type { Branch } from '@retailflow/contracts';
 import { apiRequest } from '@/lib/api-client';
@@ -36,6 +37,19 @@ export async function fetchTaxSetting(
   const envelope = await apiRequest(`/orgs/${organizationId}/tax-settings`, {
     schema: taxSettingEnvelopeSchema,
     ...(signal ? { signal } : {}),
+  });
+
+  return envelope.data;
+}
+
+export async function updateTaxSetting(
+  organizationId: string,
+  input: UpdateTaxSettingRequest,
+): Promise<TaxSetting> {
+  const envelope = await apiRequest(`/orgs/${organizationId}/tax-settings`, {
+    schema: taxSettingEnvelopeSchema,
+    method: 'PATCH',
+    body: input,
   });
 
   return envelope.data;

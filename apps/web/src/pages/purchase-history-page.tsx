@@ -1,22 +1,36 @@
 import { Building2, LoaderCircle, ReceiptText, RefreshCw, RotateCcw, Truck } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Mandala, PageOrnament } from '@/components/ui/mandala';
+import { PageHeader } from '@/components/ui/page-header';
 import { useSession } from '@/features/auth/use-session';
 import {
   usePurchaseReturns,
   useSupplierInvoices,
   useSuppliers,
 } from '@/features/purchasing/use-purchasing-queries';
-import { formatCurrency, formatDateTime, getErrorMessage } from '@/lib/format';
+import {
+  DEFAULT_CURRENCY,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatQuantity,
+  getErrorMessage,
+} from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const selectClassName =
-  'h-9 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50';
+  'h-10 rounded-xl border border-input bg-card px-3 text-sm shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 function documentTotals(invoices: Array<{ total: string }>): number {
   return invoices.reduce((total, invoice) => total + Number(invoice.total), 0);
+}
+
+function documentUnits(items: Array<{ quantity: string }>): string {
+  return formatQuantity(items.reduce((total, item) => total + Number(item.quantity), 0));
 }
 
 export function PurchaseHistoryPage() {
@@ -32,7 +46,11 @@ export function PurchaseHistoryPage() {
   const suppliers = useSuppliers(readableOrganizationId, '');
   const invoices = useSupplierInvoices(readableOrganizationId, supplierId || undefined);
   const returns = usePurchaseReturns(readableOrganizationId, supplierId || undefined);
-  const currency = invoices.data?.[0]?.currency ?? 'USD';
+  const currency = organization?.currency ?? DEFAULT_CURRENCY;
+  const timeZone = organization?.timezone ?? 'Asia/Kolkata';
+  const organizationInvoices = (invoices.data ?? []).filter(
+    (invoice) => invoice.currency === currency,
+  );
 
   function switchOrganization(nextOrganizationId: string): void {
     setOrganizationId(nextOrganizationId);
@@ -45,113 +63,101 @@ export function PurchaseHistoryPage() {
 
   if (organizations.length === 0) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <Building2 className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">No organization yet</h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Ask an owner to add you to an organization before reviewing purchase history.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={Building2}
+        title="No organization yet"
+        description="Ask an owner to add you to an organization before reviewing purchase history."
+      />
     );
   }
 
   if (!canRead) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <ReceiptText className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">
-            Purchase history is restricted
-          </h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Your role does not include the <code className="font-mono">purchase:read</code>{' '}
-            permission.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={ReceiptText}
+        title="Purchase history is restricted"
+        description="Your role does not include the purchase:read permission."
+      />
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-primary/25 bg-primary/10 text-primary">
-              <ReceiptText aria-hidden="true" />
-              Purchase history
-            </Badge>
-            <Badge variant="muted">{organization?.slug}</Badge>
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Supplier documents</h1>
-          <p className="text-sm text-muted-foreground">
-            Every recorded supplier invoice and purchase return, newest first.
-          </p>
+    <div className="relative isolate space-y-5">
+      <PageOrnament />
+
+      <PageHeader
+        eyebrow="Purchase history"
+        title="Supplier documents"
+        description="Every recorded supplier invoice and purchase return, newest first."
+      />
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/80 p-3 shadow-[var(--elevation-soft)] sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="space-y-1">
+          <label
+            htmlFor="history-organization"
+            className="block text-[0.6875rem] font-medium text-muted-foreground"
+          >
+            Organization
+          </label>
+          <select
+            id="history-organization"
+            className={cn(selectClassName, 'w-full sm:w-52')}
+            value={organization?.id ?? ''}
+            onChange={(event) => switchOrganization(event.target.value)}
+            disabled={organizations.length < 2}
+          >
+            {organizations.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-1">
-            <label
-              htmlFor="history-organization"
-              className="text-[0.6875rem] font-medium text-muted-foreground"
-            >
-              Organization
-            </label>
-            <select
-              id="history-organization"
-              className={cn(selectClassName, 'w-full sm:w-52')}
-              value={organization?.id ?? ''}
-              onChange={(event) => switchOrganization(event.target.value)}
-              disabled={organizations.length < 2}
-            >
-              {organizations.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="history-supplier"
-              className="text-[0.6875rem] font-medium text-muted-foreground"
-            >
-              Supplier
-            </label>
-            <select
-              id="history-supplier"
-              className={cn(selectClassName, 'w-full sm:w-56')}
-              value={supplierId}
-              onChange={(event) => setSupplierId(event.target.value)}
-            >
-              <option value="">All suppliers</option>
-              {(suppliers.data ?? []).map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="space-y-1">
+          <label
+            htmlFor="history-supplier"
+            className="block text-[0.6875rem] font-medium text-muted-foreground"
+          >
+            Supplier
+          </label>
+          <select
+            id="history-supplier"
+            className={cn(selectClassName, 'w-full sm:w-56')}
+            value={supplierId}
+            onChange={(event) => setSupplierId(event.target.value)}
+          >
+            <option value="">All suppliers</option>
+            {(suppliers.data ?? []).map((supplier) => (
+              <option key={supplier.id} value={supplier.id}>
+                {supplier.name}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <SummaryTile
+          tone="sand"
           label="Supplier invoices"
           value={String(invoices.data?.length ?? 0)}
           hint="Recorded documents"
           icon={<ReceiptText className="size-4" aria-hidden="true" />}
         />
         <SummaryTile
+          tone="leaf"
           label="Invoiced value"
-          value={formatCurrency(documentTotals(invoices.data ?? []), currency)}
-          hint="All filtered invoices"
+          value={formatCurrency(documentTotals(organizationInvoices), currency)}
+          hint={
+            organizationInvoices.length === (invoices.data?.length ?? 0)
+              ? 'All filtered invoices'
+              : `${organizationInvoices.length} of ${invoices.data?.length ?? 0} invoices in ${currency}`
+          }
           icon={<Truck className="size-4" aria-hidden="true" />}
         />
         <SummaryTile
+          tone="clay"
           label="Purchase returns"
           value={String(returns.data?.length ?? 0)}
           hint="Stock sent back"
@@ -160,9 +166,17 @@ export function PurchaseHistoryPage() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
+        <Card className="relative isolate overflow-hidden">
+          <Mandala className="pointer-events-none absolute -top-24 -right-20 size-64 text-gold opacity-[0.045]" />
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-gold to-success"
+          />
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <p className="text-[0.625rem] font-bold tracking-[0.16em] text-primary uppercase">
+              Vendor bills
+            </p>
+            <CardTitle className="flex items-center gap-2 font-display text-xl">
               <ReceiptText className="size-4" aria-hidden="true" />
               Supplier invoices
             </CardTitle>
@@ -180,23 +194,24 @@ export function PurchaseHistoryPage() {
               />
             ) : null}
             {invoices.data?.map((invoice) => (
-              <div key={invoice.id} className="rounded-xl border border-border/60 px-3 py-2.5">
+              <div
+                key={invoice.id}
+                className="rounded-xl border border-border/60 bg-card/60 px-3 py-2.5 transition-colors hover:bg-secondary/30"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-medium">{invoice.supplierInvoiceNumber}</p>
+                    <p className="font-mono text-sm font-medium">{invoice.supplierInvoiceNumber}</p>
                     <p className="text-xs text-muted-foreground">
-                      {invoice.supplier.name} · {invoice.invoiceDate} · due {invoice.dueDate ?? '—'}
+                      {invoice.supplier.name} · {formatDate(invoice.invoiceDate, timeZone)} · due{' '}
+                      {invoice.dueDate ? formatDate(invoice.dueDate, timeZone) : '—'}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-semibold">
+                    <p className="text-sm font-semibold tabular-nums">
                       {formatCurrency(invoice.total, invoice.currency)}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {invoice.items
-                        .reduce((total, item) => total + Number(item.quantity), 0)
-                        .toFixed(3)}{' '}
-                      units
+                      {documentUnits(invoice.items)} units
                     </p>
                   </div>
                 </div>
@@ -208,9 +223,13 @@ export function PurchaseHistoryPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="relative isolate overflow-hidden">
+          <Mandala className="pointer-events-none absolute -bottom-24 -left-20 size-64 text-primary opacity-[0.04]" />
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <p className="text-[0.625rem] font-bold tracking-[0.16em] text-primary uppercase">
+              Goods sent back
+            </p>
+            <CardTitle className="flex items-center gap-2 font-display text-xl">
               <RotateCcw className="size-4" aria-hidden="true" />
               Purchase returns
             </CardTitle>
@@ -230,22 +249,17 @@ export function PurchaseHistoryPage() {
             {returns.data?.map((purchaseReturn) => (
               <div
                 key={purchaseReturn.id}
-                className="rounded-xl border border-border/60 px-3 py-2.5"
+                className="rounded-xl border border-border/60 bg-card/60 px-3 py-2.5 transition-colors hover:bg-secondary/30"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-medium">{purchaseReturn.returnNumber}</p>
+                    <p className="font-mono text-sm font-medium">{purchaseReturn.returnNumber}</p>
                     <p className="text-xs text-muted-foreground">
                       {purchaseReturn.supplier.name} · {purchaseReturn.reason.replace('_', ' ')} ·{' '}
-                      {formatDateTime(purchaseReturn.returnedAt)}
+                      {formatDateTime(purchaseReturn.returnedAt, timeZone)}
                     </p>
                   </div>
-                  <Badge variant="outline">
-                    {purchaseReturn.items
-                      .reduce((total, item) => total + Number(item.quantity), 0)
-                      .toFixed(3)}{' '}
-                    units
-                  </Badge>
+                  <Badge variant="outline">{documentUnits(purchaseReturn.items)} units</Badge>
                 </div>
                 {purchaseReturn.note ? (
                   <p className="mt-1 text-xs text-muted-foreground">{purchaseReturn.note}</p>
@@ -263,27 +277,31 @@ export function PurchaseHistoryPage() {
 }
 
 function SummaryTile({
+  tone,
   label,
   value,
   hint,
   icon,
 }: {
+  tone: 'sand' | 'leaf' | 'clay';
   label: string;
   value: string;
   hint: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
 }) {
+  const toneClass = tone === 'sand' ? 'tone-sand' : tone === 'leaf' ? 'tone-leaf' : 'tone-clay';
+
   return (
-    <Card>
-      <CardContent className="space-y-1">
-        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          {icon}
-          {label}
-        </div>
-        <p className="text-2xl font-semibold tracking-tight">{value}</p>
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      </CardContent>
-    </Card>
+    <div className={cn('rounded-2xl border border-border/70 px-4 py-3', toneClass)}>
+      <div className="flex items-center gap-2 text-[0.625rem] font-bold tracking-[0.14em] text-muted-foreground uppercase">
+        {icon}
+        {label}
+      </div>
+      <p className="mt-1 font-display text-2xl font-semibold tracking-tight tabular-nums">
+        {value}
+      </p>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
   );
 }
 
@@ -302,7 +320,7 @@ function DocumentError({ error, retry }: { error: unknown; retry: () => void }) 
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
       <span>{getErrorMessage(error)}</span>
       <Button variant="outline" size="sm" onClick={retry}>
         <RefreshCw aria-hidden="true" />
@@ -314,7 +332,7 @@ function DocumentError({ error, retry }: { error: unknown; retry: () => void }) 
 
 function EmptyDocument({ title, description }: { title: string; description: string }) {
   return (
-    <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center">
+    <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center">
       <p className="text-sm font-medium">{title}</p>
       <p className="mt-1 text-xs text-muted-foreground">{description}</p>
     </div>

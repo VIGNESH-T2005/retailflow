@@ -15,14 +15,14 @@ import {
   History,
   LoaderCircle,
   RefreshCw,
-  ScanBarcode,
   ShoppingBag,
   Store,
 } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageOrnament } from '@/components/ui/mandala';
+import { PageHeader } from '@/components/ui/page-header';
 import { CustomerPicker } from '@/features/pos/customer-picker';
 import { CartPanel } from '@/features/pos/cart-panel';
 import { PaymentPanel } from '@/features/pos/payment-panel';
@@ -44,7 +44,7 @@ import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const selectClassName =
-  'h-9 min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50';
+  'h-10 min-w-0 rounded-xl border border-input bg-card px-3 text-sm shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 type WorkspaceView = 'catalog' | 'recent';
 
@@ -76,7 +76,8 @@ export function PosPage() {
     organizations.find((entry) => entry.id === organizationId) ?? organizations[0];
   const branches = useBranches(organization?.id);
   const activeBranches = (branches.data ?? []).filter((branch) => branch.isActive);
-  const branch = activeBranches.find((entry) => entry.id === branchId) ?? activeBranches[0];
+  const defaultBranch = activeBranches.find((entry) => entry.code === 'MAIN') ?? activeBranches[0];
+  const branch = activeBranches.find((entry) => entry.id === branchId) ?? defaultBranch;
   const taxSetting = useTaxSetting(organization?.id);
   const products = useProductSearch(organization?.id, branch?.id, deferredSearch);
   const recentSales = useRecentSales(organization?.id);
@@ -299,114 +300,97 @@ export function PosPage() {
 
   if (organizations.length === 0) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <Building2 className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">No organization yet</h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Ask an owner to add you to an organization before opening the point of sale.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={Building2}
+        title="No organization yet"
+        description="Ask an owner to add you to an organization before opening the point of sale."
+      />
     );
   }
 
   if (!canSell) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <ShoppingBag className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">POS access is restricted</h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Your role does not include the <code className="font-mono">sale:create</code>{' '}
-            permission.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={ShoppingBag}
+        title="POS access is restricted"
+        description="Your role does not include the sale:create permission."
+      />
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-primary/25 bg-primary/10 text-primary">
-              <ScanBarcode aria-hidden="true" />
-              Register open
-            </Badge>
-            <Badge variant="muted">{organization?.slug}</Badge>
+    <div className="relative isolate space-y-5">
+      <PageOrnament />
+
+      <PageHeader
+        eyebrow="Register open"
+        title="Point of sale"
+        description="Scan products, apply line discounts, split payments, and print an 80 mm invoice."
+      />
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/80 p-3 shadow-[var(--elevation-soft)] sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="space-y-1">
+          <label
+            htmlFor="pos-organization"
+            className="block text-[0.6875rem] font-medium text-muted-foreground"
+          >
+            Organization
+          </label>
+          <div className="relative">
+            <Store
+              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <select
+              id="pos-organization"
+              className={cn(selectClassName, 'w-full pl-9 sm:w-52')}
+              value={organization?.id ?? ''}
+              onChange={(event) => handleOrganizationChange(event.target.value)}
+              disabled={disabled || organizations.length < 2}
+            >
+              {organizations.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
           </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Point of sale</h1>
-          <p className="text-sm text-muted-foreground">
-            Scan products, apply line discounts, split payments, and print an 80 mm invoice.
-          </p>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-1">
-            <label
-              htmlFor="pos-organization"
-              className="text-[0.6875rem] font-medium text-muted-foreground"
+        <div className="space-y-1">
+          <label
+            htmlFor="pos-branch"
+            className="block text-[0.6875rem] font-medium text-muted-foreground"
+          >
+            Branch
+          </label>
+          <div className="relative">
+            <Building2
+              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <select
+              id="pos-branch"
+              className={cn(selectClassName, 'w-full pl-9 sm:w-52')}
+              value={branch?.id ?? ''}
+              onChange={(event) => handleBranchChange(event.target.value)}
+              disabled={disabled || activeBranches.length < 2}
             >
-              Organization
-            </label>
-            <div className="relative">
-              <Store
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <select
-                id="pos-organization"
-                className={cn(selectClassName, 'w-full pl-8 sm:w-52')}
-                value={organization?.id ?? ''}
-                onChange={(event) => handleOrganizationChange(event.target.value)}
-                disabled={disabled || organizations.length < 2}
-              >
-                {organizations.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+              {activeBranches.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name} ({entry.code})
+                </option>
+              ))}
+            </select>
           </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="pos-branch"
-              className="text-[0.6875rem] font-medium text-muted-foreground"
-            >
-              Branch
-            </label>
-            <div className="relative">
-              <Building2
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <select
-                id="pos-branch"
-                className={cn(selectClassName, 'w-full pl-8 sm:w-52')}
-                value={branch?.id ?? ''}
-                onChange={(event) => handleBranchChange(event.target.value)}
-                disabled={disabled || activeBranches.length < 2}
-              >
-                {activeBranches.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name} ({entry.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {taxSetting.data ? (
-            <div className="rounded-lg border border-border/70 bg-muted/30 px-3 py-1.5 text-[0.6875rem] leading-5 text-muted-foreground">
-              GST {taxSetting.data.standardRateBps / 100}% / {taxSetting.data.reducedRateBps / 100}%
-              · {taxSetting.data.pricesIncludeTax ? 'inclusive' : 'exclusive'}
-            </div>
-          ) : null}
         </div>
+
+        {taxSetting.data ? (
+          <div className="rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-[0.6875rem] leading-5 text-warning sm:ml-auto">
+            GST {taxSetting.data.standardRateBps / 100}% / {taxSetting.data.reducedRateBps / 100}% ·{' '}
+            {taxSetting.data.pricesIncludeTax ? 'inclusive' : 'exclusive'}
+          </div>
+        ) : null}
       </div>
 
       {branches.isError ? (
@@ -472,7 +456,7 @@ export function PosPage() {
               products={products.data}
               loading={products.isFetching || branches.isPending}
               error={products.error}
-              currency={organization?.currency ?? 'USD'}
+              currency={organization?.currency ?? 'INR'}
               search={search}
               onSearchChange={(value) => {
                 setSearch(value);
@@ -540,7 +524,7 @@ export function PosPage() {
           )}
 
           <PaymentPanel
-            currency={organization?.currency ?? 'USD'}
+            currency={organization?.currency ?? 'INR'}
             total={total}
             payments={draft.payments}
             summary={paymentSummary}

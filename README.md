@@ -3,11 +3,12 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 5: purchasing and supplier stock receiving**. The workspace,
-web client, API, shared contracts, database, authentication, organizations, memberships, branches,
-RBAC, audit logging, product catalog, branch inventory, stock ledger, customers, GST settings,
-checkout, split payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts,
-supplier invoices, purchase returns, and their tests are implemented.
+This repository is currently at **Phase 5.5: Indian localization, GST settings, and the store dashboard**.
+The workspace, web client, API, shared contracts, database, authentication, organizations,
+memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
+customers, GST settings, checkout, split payments, invoices, thermal receipts, suppliers, purchase
+orders, goods receipts, supplier invoices, purchase returns, the business settings screen, the
+overview dashboard, and their tests are implemented.
 
 ## What is included
 
@@ -27,6 +28,12 @@ supplier invoices, purchase returns, and their tests are implemented.
   adjustments with row locking, and low-stock queries.
 - Customer records and per-organization GST settings with inclusive or exclusive pricing, an
   invoice prefix, and an atomic invoice counter.
+- Indian retail defaults everywhere: `INR` with the rupee symbol and Indian digit grouping,
+  `en-IN` copy, `Asia/Kolkata` business dates, `DD/MM/YYYY` dates, and a 24-hour clock. Database
+  timestamps stay in UTC and money stays decimal.
+- A `GstScheme` per invoice: `INTRA_STATE` receipts split tax into CGST and SGST, while
+  `INTER_STATE` receipts show IGST. Historical invoices without a saved scheme keep a generic
+  `GST` label instead of being relabelled.
 - Barcode-first POS checkout with fast product search, cart editing, absolute line discounts,
   split cash/UPI/card payments, cash tender and change, customer selection, notes, and idempotent
   retries.
@@ -34,6 +41,11 @@ supplier invoices, purchase returns, and their tests are implemented.
   `SALE` stock movements, allocate invoice numbers without `MAX()+1`, and validate every total
   again at commit.
 - An 80 mm thermal receipt view backed by the immutable invoice snapshot, with browser print styles.
+- An overview dashboard with today's takings and bill metrics compared with yesterday, a seven-day
+  sales trend, payment-method split, low-stock watch, open purchase orders, and recent sales.
+- A `/settings` screen for business identity, GSTIN, address, invoice prefix, standard and reduced
+  GST rates, tax-inclusive pricing, and the default GST scheme. The dashboard shows the active
+  treatment, and each new invoice snapshots it.
 - Supplier registration with normalized tenant-unique names, contact details, payment terms, and
   active/inactive/archived status.
 - Draft-first purchase orders with immutable ordered totals, explicit order/cancel transitions, and
@@ -46,8 +58,12 @@ supplier invoices, purchase returns, and their tests are implemented.
   quantities, and reject returns that would drive stock negative.
 - Supplier, purchase-order, invoice-history, and return-history web screens with role-aware actions.
 - Runtime-validated API contracts shared by the client and server with Zod.
-- A dark-first UI with session-gated login, a live POS register, recent-sale invoice replay, and
-  real web/API/PostgreSQL status. There is no mock business data or placeholder feature UI.
+- A warm Indian retail visual system: deep banana-leaf green, terracotta, marigold, ivory and
+  pistachio surfaces, serif display headings, and subtle kolam and mandala motifs. All screens,
+  including login, the dashboard, POS, purchasing, settings, and the 404 page, share the same
+  responsive design tokens with light and dark modes.
+- A session-gated login, a live POS register, recent-sale invoice replay, and real
+  web/API/PostgreSQL status. There is no mock business data or placeholder feature UI.
 - ESLint, Prettier, strict TypeScript, Vitest, Supertest, and real-PostgreSQL integration tests.
 
 ## Requirements
@@ -67,10 +83,10 @@ npm run db:seed
 npm run dev
 ```
 
-Set `SEED_PASSWORD` in `.env` before seeding. The seed creates two isolated demonstration
-organizations with owner, manager, and cashier accounts, catalog products, opening stock, customers,
-suppliers, a demo purchase order, and default GST settings. It refuses to run when
-`NODE_ENV=production`.
+Set `SEED_PASSWORD` in `.env` before seeding. The seed creates two isolated Tamil Nadu demonstration
+organizations — Kaveri Fresh Market in Chennai and Nilgiri Outdoor Co. in Coimbatore — with owner,
+manager, and cashier accounts, catalog products, opening stock, customers, suppliers, a demo purchase
+order, and India-ready GST settings. It refuses to run when `NODE_ENV=production`.
 
 Open http://localhost:5173, sign in with a seeded account such as `owner@riverside.test`, and choose
 **Point of sale**, **Suppliers**, or **Purchase orders**. The password is the `SEED_PASSWORD` value
@@ -158,7 +174,7 @@ scope where needed.
 | `npm run lint`              | Run ESLint with zero warnings allowed                                                   |
 | `npm run format`            | Format the repository with Prettier                                                     |
 | `npm run format:check`      | Verify formatting without changing files                                                |
-| `npm test`                  | Run API unit, HTTP, and PostgreSQL integration tests                                    |
+| `npm test`                  | Run API integration, web unit, and PostgreSQL tests                                     |
 | `npm run verify`            | Run formatting, lint, type checks, tests, and builds                                    |
 | `npm run db:migrate:dev`    | Create and apply a development migration                                                |
 | `npm run db:migrate:deploy` | Apply committed migrations                                                              |
@@ -340,11 +356,17 @@ Customers support a name, optional phone, email, GSTIN, and address. The custome
 the customer details they were issued with, so later customer edits never rewrite old invoices.
 
 Each organization is provisioned with one `TaxSetting`. Defaults are an 1800 bps standard GST rate,
-a 500 bps reduced rate, tax-exclusive pricing, invoice prefix `INV`, and invoice sequence `0`.
-Owners and administrators can change the rates, switch to tax-inclusive pricing, and update the
-seller legal name, GSTIN, address, and invoice prefix. Invoice numbers are allocated with an atomic
-`UPDATE ... RETURNING` on the counter row in the checkout transaction; the API never uses
-`MAX(...) + 1`.
+a 500 bps reduced rate, tax-exclusive pricing, invoice prefix `INV`, invoice sequence `0`, and the
+`INTRA_STATE` GST scheme. Owners and administrators can change the rates, switch to tax-inclusive
+pricing, update the seller legal name, GSTIN, address, and invoice prefix, and set the default GST
+scheme from `/settings`. Invoice numbers are allocated with an atomic `UPDATE ... RETURNING` on the
+counter row in the checkout transaction; the API never uses `MAX(...) + 1`.
+
+Each invoice snapshots the GST scheme in force at checkout. Receipts for `INTRA_STATE` sales split
+the tax into CGST and SGST; `INTER_STATE` sales print a single IGST line. Invoices issued before the
+scheme was recorded keep the generic `GST` label, so a historical receipt is never restated under a
+tax treatment it did not use. These settings support ordinary GST billing but are not a substitute
+for professional tax advice or statutory filing software.
 
 ### Suppliers
 
@@ -515,17 +537,19 @@ sale-total validation, financial immutability, and append-only sale/invoice trig
 migration adds suppliers, purchase orders and items, goods receipts, supplier invoices, purchase
 returns, document sequences, purchasing permissions, tenant-safe composite foreign keys,
 draft-edit guards, document immutability triggers, and the deferred over-invoice constraint. A
-follow-up migration allows draft orders to change branch, supplier, and financial fields.
+follow-up migration allows draft orders to change branch, supplier, and financial fields. The
+localization migration adds the `GstScheme` enum and the organization default scheme so checkout can
+snapshot CGST/SGST or IGST per invoice.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
 
 The development seed is idempotent and creates:
 
-| Organization     | Slug               | Accounts                                                                   | Demo data                                                  |
-| ---------------- | ------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Riverside Market | `riverside-market` | `owner@riverside.test`, `manager@riverside.test`, `cashier@riverside.test` | Produce, Beverages, Bakery, two customers, three suppliers |
-| Summit Outdoors  | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware, two customers, two suppliers           |
+| Organization        | Slug               | Accounts                                                                   | Demo data                                                           |
+| ------------------- | ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Kaveri Fresh Market | `riverside-market` | `owner@riverside.test`, `manager@riverside.test`, `cashier@riverside.test` | Produce, Beverages, Bakery, two customers, three Tamil Nadu vendors |
+| Nilgiri Outdoor Co. | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware, two customers, two Coimbatore suppliers         |
 
 Each organization receives demonstration products, an opening stock movement on its `MAIN` branch,
 a default GST setting, supplier records, and one ordered demo purchase order. Every seed account uses
@@ -552,7 +576,9 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 ```
 
 `npm test` applies committed migrations to `TEST_DATABASE_URL` (falling back to
-`retailflow_test` on `localhost:5432`) before running. The integration suites verify:
+`retailflow_test` on `localhost:5432`) before running. The web workspace also runs fast Vitest unit
+tests for INR and date formatting, GST receipt splitting, and dashboard day and total helpers. Those
+tests need no database or browser. The integration suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -592,8 +618,8 @@ npm run verify
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, POS calculation,
 checkout concurrency, invoice preservation, purchasing, receiving, supplier invoices, purchase
-returns, and cross-tenant isolation. The workspace also builds cleanly with strict TypeScript and
-zero lint warnings.
+returns, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
+workspace also builds cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -605,9 +631,9 @@ Not implemented yet, by design:
 - Product images, variants, bundles, transfers, and stock counts.
 - Sales returns, refunds, sale voids, credit notes, exchanges, and offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
-- Catalog, inventory, customer, GST settings, supplier, and purchase management screens beyond the
-  supplier, purchase-order, and purchase-history screens.
-- Reporting, exports, end-of-day reconciliation, and analytics dashboards.
+- Catalog, inventory, and customer management screens beyond the POS, supplier, purchase-order,
+  purchase-history, settings, and dashboard screens.
+- Reporting exports, end-of-day reconciliation, and analytics beyond the overview dashboard.
 
 Sales, payments, invoices, and stock movements are intentionally append-only. Purchase documents are
 also append-only apart from their explicit status and received/returned counters. Sales returns and

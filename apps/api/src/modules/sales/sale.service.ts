@@ -204,6 +204,7 @@ function buildInvoiceSnapshot(input: {
     issuedAt: input.issuedAt.toISOString(),
     currency: input.currency,
     timezone: input.timezone,
+    gstScheme: input.taxSetting.gstScheme,
     seller: {
       legalName: input.taxSetting.legalName,
       gstin: input.taxSetting.gstin,

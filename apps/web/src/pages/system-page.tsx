@@ -10,6 +10,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Mandala, PageOrnament } from '@/components/ui/mandala';
+import { PageHeader } from '@/components/ui/page-header';
 import { HealthDetails } from '@/features/health/health-details';
 import { webEnv } from '@/lib/env';
 
@@ -53,29 +55,33 @@ const endpoints = [
 
 export function SystemPage() {
   return (
-    <div className="space-y-6">
-      <div className="max-w-3xl">
-        <Badge variant="muted">System</Badge>
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">System status</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          Live readiness from the API and database, plus the connection details for this workspace.
-        </p>
-      </div>
+    <div className="relative isolate space-y-6">
+      <PageOrnament />
+
+      <PageHeader
+        eyebrow="System"
+        title="System status"
+        description="Live readiness from the API and database, plus the connection details for this workspace."
+      />
 
       <HealthDetails />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+        <Card className="relative isolate overflow-hidden">
+          <Mandala className="pointer-events-none absolute -top-24 -right-20 size-64 text-gold opacity-[0.05]" />
           <CardHeader>
-            <CardTitle className="text-base">Request path</CardTitle>
+            <p className="text-[0.625rem] font-bold tracking-[0.16em] text-primary uppercase">
+              From tap to table
+            </p>
+            <CardTitle className="font-display text-xl">Request path</CardTitle>
             <CardDescription>How a browser request reaches PostgreSQL.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-0">
               {connectionSteps.map((step, index) => (
                 <div key={step.title}>
-                  <div className="flex items-center gap-3 rounded-lg border border-border/80 bg-background/50 p-3">
-                    <div className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-muted/60 text-muted-foreground">
+                  <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-background/50 p-3">
+                    <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-primary/15 bg-primary/10 text-primary">
                       <step.icon className="size-4" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
@@ -94,9 +100,13 @@ export function SystemPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="relative isolate overflow-hidden">
+          <Mandala className="pointer-events-none absolute -bottom-24 -left-20 size-64 text-primary opacity-[0.04]" />
           <CardHeader>
-            <CardTitle className="text-base">Configuration</CardTitle>
+            <p className="text-[0.625rem] font-bold tracking-[0.16em] text-primary uppercase">
+              This workspace
+            </p>
+            <CardTitle className="font-display text-xl">Configuration</CardTitle>
             <CardDescription>Runtime values used by this client.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -136,9 +146,13 @@ export function SystemPage() {
         </Card>
       </div>
 
-      <Card>
+      <Card className="relative isolate overflow-hidden">
+        <Mandala className="pointer-events-none absolute -right-24 -bottom-24 size-64 text-success opacity-[0.04]" />
         <CardHeader>
-          <CardTitle className="text-base">Health endpoints</CardTitle>
+          <p className="text-[0.625rem] font-bold tracking-[0.16em] text-primary uppercase">
+            Public probes
+          </p>
+          <CardTitle className="font-display text-xl">Health endpoints</CardTitle>
           <CardDescription>
             Public endpoints used by uptime checks, deployment platforms, and this dashboard.
           </CardDescription>
@@ -148,7 +162,7 @@ export function SystemPage() {
             {endpoints.map((endpoint) => (
               <div
                 key={endpoint.path}
-                className="flex flex-col gap-3 rounded-lg border border-border/80 bg-background/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 rounded-xl border border-border/70 bg-background/40 p-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">

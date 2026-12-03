@@ -55,6 +55,11 @@ enum TaxCategory {
   EXEMPT
 }
 
+enum GstScheme {
+  INTRA_STATE
+  INTER_STATE
+}
+
 enum StockMovementType {
   ADJUSTMENT
   SALE
@@ -124,8 +129,8 @@ model Organization {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
   slug      String   @unique @db.VarChar(64)
-  timezone  String   @default("UTC") @db.VarChar(64)
-  currency  String   @default("USD") @db.Char(3)
+  timezone  String   @default("Asia/Kolkata") @db.VarChar(64)
+  currency  String   @default("INR") @db.Char(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -301,17 +306,18 @@ model Customer {
 }
 
 model TaxSetting {
-  organizationId    String   @id @map("organization_id") @db.Uuid
-  legalName         String?  @map("legal_name") @db.VarChar(200)
-  gstin             String?  @db.VarChar(32)
-  address           String?  @db.VarChar(500)
-  standardRateBps   Int      @default(1800) @map("standard_rate_bps")
-  reducedRateBps    Int      @default(500) @map("reduced_rate_bps")
-  pricesIncludeTax  Boolean  @default(false) @map("prices_include_tax")
-  invoicePrefix     String   @default("INV") @map("invoice_prefix") @db.VarChar(16)
-  lastInvoiceNumber Int      @default(0) @map("last_invoice_number")
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organizationId    String    @id @map("organization_id") @db.Uuid
+  legalName         String?   @map("legal_name") @db.VarChar(200)
+  gstin             String?   @db.VarChar(32)
+  address           String?   @db.VarChar(500)
+  standardRateBps   Int       @default(1800) @map("standard_rate_bps")
+  reducedRateBps    Int       @default(500) @map("reduced_rate_bps")
+  pricesIncludeTax  Boolean   @default(false) @map("prices_include_tax")
+  gstScheme         GstScheme @default(INTRA_STATE) @map("gst_scheme")
+  invoicePrefix     String    @default("INV") @map("invoice_prefix") @db.VarChar(16)
+  lastInvoiceNumber Int       @default(0) @map("last_invoice_number")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 

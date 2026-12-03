@@ -9,6 +9,7 @@ export const taxSettingSelect = {
   standardRateBps: true,
   reducedRateBps: true,
   pricesIncludeTax: true,
+  gstScheme: true,
   invoicePrefix: true,
   updatedAt: true,
 } satisfies Prisma.TaxSettingSelect;
@@ -59,6 +60,7 @@ export interface TaxSettingUpdateData {
   standardRateBps?: number;
   reducedRateBps?: number;
   pricesIncludeTax?: boolean;
+  gstScheme?: 'INTRA_STATE' | 'INTER_STATE';
   invoicePrefix?: string;
 }
 

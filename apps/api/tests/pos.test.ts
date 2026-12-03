@@ -199,7 +199,7 @@ describe('POS checkout', () => {
         phone: '5550101002',
         gstin: '27AAPFU0939F1ZV',
       },
-      currency: 'USD',
+      currency: 'INR',
       subtotal: '230.0000',
       discountTotal: '20.0000',
       taxTotal: '34.9000',
@@ -251,11 +251,12 @@ describe('POS checkout', () => {
       invoiceNumber: 'INV-000001',
       sequence: 1,
       status: 'ISSUED',
-      currency: 'USD',
+      currency: 'INR',
       snapshot: {
         invoiceNumber: 'INV-000001',
-        currency: 'USD',
-        timezone: 'UTC',
+        currency: 'INR',
+        timezone: 'Asia/Kolkata',
+        gstScheme: 'INTRA_STATE',
         seller: { legalName: 'Riverside Market', gstin: null, address: null },
         customer: {
           name: 'Priya Sharma',
@@ -395,6 +396,7 @@ describe('POS checkout', () => {
       standardRateBps: 1800,
       reducedRateBps: 500,
       pricesIncludeTax: false,
+      gstScheme: 'INTRA_STATE',
       invoicePrefix: 'INV',
     });
 
@@ -405,6 +407,7 @@ describe('POS checkout', () => {
         gstin: '27AAPFU0939F1ZV',
         address: '1 River Road',
         pricesIncludeTax: true,
+        gstScheme: 'INTER_STATE',
       })
       .expect(200);
 
@@ -439,6 +442,7 @@ describe('POS checkout', () => {
       gstin: '27AAPFU0939F1ZV',
       address: '1 River Road',
     });
+    expect(sale.invoice?.snapshot.gstScheme).toBe('INTER_STATE');
 
     const replay = await checkout(
       store.owner.agent,
@@ -480,6 +484,7 @@ describe('POS checkout', () => {
       taxRateBps: 1800,
     });
     expect(preserved.invoice?.snapshot.seller.legalName).toBe('Riverside Retail Pvt Ltd');
+    expect(preserved.invoice?.snapshot.gstScheme).toBe('INTER_STATE');
     expect(preserved.invoice?.snapshot.items[0]?.name).toBe('Iced Tea');
 
     const saleRow = await prisma.sale.findUniqueOrThrow({

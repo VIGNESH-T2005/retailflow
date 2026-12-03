@@ -8,6 +8,7 @@ import { PosPage } from '@/pages/pos-page';
 import { PurchaseHistoryPage } from '@/pages/purchase-history-page';
 import { PurchasesPage } from '@/pages/purchases-page';
 import { RouteErrorPage } from '@/pages/route-error-page';
+import { SettingsPage } from '@/pages/settings-page';
 import { SuppliersPage } from '@/pages/suppliers-page';
 import { SystemPage } from '@/pages/system-page';
 
@@ -50,6 +51,11 @@ export const router = createBrowserRouter([
         path: 'purchase-history',
         element: <PurchaseHistoryPage />,
         handle: { title: 'Purchase history' },
+      },
+      {
+        path: 'settings',
+        element: <SettingsPage />,
+        handle: { title: 'Business settings' },
       },
       {
         path: 'system',

@@ -1,12 +1,27 @@
 import type { CreateSupplierRequest, Supplier } from '@retailflow/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, LoaderCircle, Plus, Power, RefreshCw, Search, Truck, X } from 'lucide-react';
-import { useDeferredValue, useState, type FormEvent } from 'react';
+import {
+  Building2,
+  LoaderCircle,
+  Mail,
+  MapPin,
+  Phone,
+  Plus,
+  Power,
+  RefreshCw,
+  Search,
+  Truck,
+  X,
+} from 'lucide-react';
+import { useDeferredValue, useState, type FormEvent, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Mandala, PageOrnament } from '@/components/ui/mandala';
+import { PageHeader } from '@/components/ui/page-header';
 import { useSession } from '@/features/auth/use-session';
 import { registerSupplier, updateSupplier } from '@/features/purchasing/api';
 import { useSuppliers } from '@/features/purchasing/use-purchasing-queries';
@@ -14,7 +29,7 @@ import { getErrorMessage } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const selectClassName =
-  'h-9 min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50';
+  'h-10 min-w-0 rounded-xl border border-input bg-card px-3 text-sm shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface SupplierFormState {
   name: string;
@@ -48,6 +63,35 @@ function statusBadge(status: Supplier['status']) {
   }
 
   return <Badge variant="muted">Archived</Badge>;
+}
+
+function initialsFrom(value: string): string {
+  return value
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+function SupplierAvatar({ name }: { name: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary text-[0.6875rem] font-bold text-secondary-foreground"
+    >
+      {initialsFrom(name) || '—'}
+    </span>
+  );
+}
+
+function ContactLine({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="text-muted-foreground/70">{icon}</span>
+      <span className="truncate">{children}</span>
+    </span>
+  );
 }
 
 export function SuppliersPage() {
@@ -139,94 +183,117 @@ export function SuppliersPage() {
 
   if (organizations.length === 0) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <Building2 className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">No organization yet</h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Ask an owner to add you to an organization before managing suppliers.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={Building2}
+        title="No organization yet"
+        description="Ask an owner to add you to an organization before managing suppliers."
+      />
     );
   }
 
   if (!canRead) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <Truck className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">
-            Supplier access is restricted
-          </h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Your role does not include the <code className="font-mono">supplier:read</code>{' '}
-            permission.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={Truck}
+        title="Supplier access is restricted"
+        description="Your role does not include the supplier:read permission."
+      />
     );
   }
 
+  const supplierCount = suppliers.data?.length ?? 0;
+  const activeCount = (suppliers.data ?? []).filter(
+    (supplier) => supplier.status === 'ACTIVE',
+  ).length;
+  const averageTerms =
+    supplierCount === 0
+      ? 0
+      : Math.round(
+          (suppliers.data ?? []).reduce((total, supplier) => total + supplier.paymentTermsDays, 0) /
+            supplierCount,
+        );
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-primary/25 bg-primary/10 text-primary">
-              <Truck aria-hidden="true" />
-              Suppliers
-            </Badge>
-            <Badge variant="muted">{organization?.slug}</Badge>
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Supplier directory</h1>
-          <p className="text-sm text-muted-foreground">
-            Register vendors, keep contact details current, and control who can be purchased from.
+    <div className="relative isolate space-y-5">
+      <PageOrnament />
+
+      <PageHeader
+        eyebrow="Supply chain"
+        title="Supplier directory"
+        description="Register vendors, keep contact details current, and control who can be purchased from."
+        actions={
+          <>
+            <div className="flex items-center gap-2">
+              <label htmlFor="supplier-organization" className="sr-only">
+                Organization
+              </label>
+              <div className="relative">
+                <Building2
+                  className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <select
+                  id="supplier-organization"
+                  className={cn(selectClassName, 'w-full pl-9 sm:w-56')}
+                  value={organization?.id ?? ''}
+                  onChange={(event) => setOrganizationId(event.target.value)}
+                  disabled={organizations.length < 2}
+                >
+                  {organizations.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {canManage ? (
+              <Button onClick={() => setFormOpen((open) => !open)}>
+                {formOpen ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                {formOpen ? 'Close form' : 'Register supplier'}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="tone-sand rounded-2xl border border-border/70 px-4 py-3">
+          <p className="text-[0.625rem] font-bold tracking-[0.14em] text-muted-foreground uppercase">
+            In the directory
+          </p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
+            {suppliers.isPending ? '—' : supplierCount}
           </p>
         </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-1">
-            <label
-              htmlFor="supplier-organization"
-              className="text-[0.6875rem] font-medium text-muted-foreground"
-            >
-              Organization
-            </label>
-            <div className="relative">
-              <Building2
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <select
-                id="supplier-organization"
-                className={cn(selectClassName, 'w-full pl-8 sm:w-56')}
-                value={organization?.id ?? ''}
-                onChange={(event) => setOrganizationId(event.target.value)}
-                disabled={organizations.length < 2}
-              >
-                {organizations.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {canManage ? (
-            <Button onClick={() => setFormOpen((open) => !open)}>
-              {formOpen ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
-              {formOpen ? 'Close form' : 'Register supplier'}
-            </Button>
-          ) : null}
+        <div className="tone-leaf rounded-2xl border border-border/70 px-4 py-3">
+          <p className="text-[0.625rem] font-bold tracking-[0.14em] text-muted-foreground uppercase">
+            Active vendors
+          </p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
+            {suppliers.isPending ? '—' : activeCount}
+          </p>
+        </div>
+        <div className="tone-clay rounded-2xl border border-border/70 px-4 py-3">
+          <p className="text-[0.625rem] font-bold tracking-[0.14em] text-muted-foreground uppercase">
+            Average terms
+          </p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
+            {suppliers.isPending ? '—' : `${averageTerms} days`}
+          </p>
         </div>
       </div>
 
       {formOpen && canManage ? (
-        <Card>
+        <Card className="relative isolate overflow-hidden">
+          <Mandala className="pointer-events-none absolute -top-20 -right-16 size-56 text-primary opacity-[0.05]" />
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-gold to-success"
+          />
           <CardHeader>
-            <CardTitle className="text-base">Register a supplier</CardTitle>
+            <CardTitle className="font-display text-xl">Register a supplier</CardTitle>
             <CardDescription>
               Only active suppliers can be selected on new purchase orders.
             </CardDescription>
@@ -240,7 +307,7 @@ export function SuppliersPage() {
                     id="supplier-name"
                     value={form.name}
                     onChange={(event) => setForm({ ...form, name: event.target.value })}
-                    placeholder="Hudson Valley Produce"
+                    placeholder="Koyambedu Fresh Produce"
                     required
                   />
                 </div>
@@ -250,7 +317,7 @@ export function SuppliersPage() {
                     id="supplier-contact"
                     value={form.contactName}
                     onChange={(event) => setForm({ ...form, contactName: event.target.value })}
-                    placeholder="Dana Whitfield"
+                    placeholder="S. Ramesh"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -259,7 +326,7 @@ export function SuppliersPage() {
                     id="supplier-phone"
                     value={form.phone}
                     onChange={(event) => setForm({ ...form, phone: event.target.value })}
-                    placeholder="5550102001"
+                    placeholder="+91 44 4000 2001"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -278,7 +345,7 @@ export function SuppliersPage() {
                     id="supplier-gstin"
                     value={form.gstin}
                     onChange={(event) => setForm({ ...form, gstin: event.target.value })}
-                    placeholder="27AAPFU0939F1ZV"
+                    placeholder="Optional"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -298,7 +365,7 @@ export function SuppliersPage() {
                     id="supplier-address"
                     value={form.address}
                     onChange={(event) => setForm({ ...form, address: event.target.value })}
-                    placeholder="42 Orchard Lane, Kingston"
+                    placeholder="Koyambedu Wholesale Market, Chennai"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -313,7 +380,10 @@ export function SuppliersPage() {
               </div>
 
               {formError ? (
-                <p className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                >
                   {formError}
                 </p>
               ) : null}
@@ -343,16 +413,23 @@ export function SuppliersPage() {
         </Card>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Suppliers</CardTitle>
-          <CardDescription>
-            {suppliers.data?.length ?? 0} supplier{(suppliers.data?.length ?? 0) === 1 ? '' : 's'}{' '}
-            in this organization.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="relative max-w-sm">
+      <Card className="relative isolate overflow-hidden">
+        <Mandala className="pointer-events-none absolute -top-24 -right-20 size-64 text-gold opacity-[0.045]" />
+        <CardHeader className="gap-3 sm:flex sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-[0.625rem] font-bold tracking-[0.16em] text-primary uppercase">
+              Vendor book
+            </p>
+            <CardTitle className="mt-1 font-display text-xl">Suppliers</CardTitle>
+            <CardDescription>
+              {query.trim()
+                ? supplierCount === 0
+                  ? 'No suppliers match this search.'
+                  : `${supplierCount} matching supplier${supplierCount === 1 ? '' : 's'}.`
+                : `${supplierCount} supplier${supplierCount === 1 ? '' : 's'} in this organization.`}
+            </CardDescription>
+          </div>
+          <div className="relative w-full sm:max-w-xs">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
@@ -361,11 +438,12 @@ export function SuppliersPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="pl-9"
-              placeholder="Search by name, contact, phone, email, or GSTIN"
+              placeholder="Search name, contact, phone, or GSTIN"
               aria-label="Search suppliers"
             />
           </div>
-
+        </CardHeader>
+        <CardContent className="space-y-4">
           {suppliers.isError ? (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               <span>{getErrorMessage(suppliers.error)}</span>
@@ -377,7 +455,10 @@ export function SuppliersPage() {
           ) : null}
 
           {statusMutation.isError ? (
-            <p className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <p
+              role="alert"
+              className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
               {getErrorMessage(statusMutation.error)}
             </p>
           ) : null}
@@ -389,67 +470,147 @@ export function SuppliersPage() {
             </div>
           ) : null}
 
-          {!suppliers.isPending && (suppliers.data?.length ?? 0) === 0 ? (
-            <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center">
-              <Truck className="mx-auto size-6 text-muted-foreground" aria-hidden="true" />
-              <p className="mt-3 text-sm font-medium">No suppliers found</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {query.trim()
+          {!suppliers.isPending && supplierCount === 0 ? (
+            <EmptyState
+              icon={Truck}
+              title="No suppliers found"
+              description={
+                query.trim()
                   ? 'Try a different search term.'
-                  : 'Register the first supplier to start purchasing.'}
-              </p>
-            </div>
+                  : 'Register the first supplier to start purchasing.'
+              }
+              action={
+                canManage && !query.trim() ? (
+                  <Button size="sm" onClick={() => setFormOpen(true)}>
+                    <Plus aria-hidden="true" />
+                    Register supplier
+                  </Button>
+                ) : undefined
+              }
+              className="border-0 bg-transparent py-6"
+            />
           ) : null}
 
-          {(suppliers.data?.length ?? 0) > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[54rem] text-left text-sm">
-                <thead className="border-b border-border text-[0.6875rem] tracking-wider text-muted-foreground uppercase">
-                  <tr>
-                    <th className="px-3 py-2 font-semibold">Supplier</th>
-                    <th className="px-3 py-2 font-semibold">Contact</th>
-                    <th className="px-3 py-2 font-semibold">GSTIN</th>
-                    <th className="px-3 py-2 font-semibold">Terms</th>
-                    <th className="px-3 py-2 font-semibold">Status</th>
-                    <th className="px-3 py-2 text-right font-semibold">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {suppliers.data?.map((supplier) => (
-                    <tr key={supplier.id} className="border-b border-border/60 last:border-0">
-                      <td className="px-3 py-3">
-                        <p className="font-medium">{supplier.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {supplier.address ?? 'No address'}
-                        </p>
-                      </td>
-                      <td className="px-3 py-3">
-                        <p>{supplier.contactName ?? '—'}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {supplier.phone ?? supplier.email ?? '—'}
-                        </p>
-                      </td>
-                      <td className="px-3 py-3 font-mono text-xs">{supplier.gstin ?? '—'}</td>
-                      <td className="px-3 py-3">{supplier.paymentTermsDays} days</td>
-                      <td className="px-3 py-3">{statusBadge(supplier.status)}</td>
-                      <td className="px-3 py-3 text-right">
-                        {canManage ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => statusMutation.mutate(supplier)}
-                            disabled={statusMutation.isPending}
-                          >
-                            <Power aria-hidden="true" />
-                            {supplier.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        ) : null}
-                      </td>
+          {supplierCount > 0 ? (
+            <>
+              <div className="space-y-2 sm:hidden">
+                {suppliers.data?.map((supplier) => (
+                  <article
+                    key={supplier.id}
+                    className="rounded-xl border border-border bg-card/70 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <SupplierAvatar name={supplier.name} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{supplier.name}</p>
+                          <p className="truncate text-[0.6875rem] text-muted-foreground">
+                            {supplier.address ?? 'No address'}
+                          </p>
+                        </div>
+                      </div>
+                      {statusBadge(supplier.status)}
+                    </div>
+                    <div className="mt-2.5 space-y-1 border-t border-border/60 pt-2.5">
+                      <ContactLine icon={<Phone className="size-3" aria-hidden="true" />}>
+                        {supplier.phone ?? '—'}
+                      </ContactLine>
+                      <ContactLine icon={<Mail className="size-3" aria-hidden="true" />}>
+                        {supplier.email ?? '—'}
+                      </ContactLine>
+                      <ContactLine icon={<MapPin className="size-3" aria-hidden="true" />}>
+                        {supplier.gstin ? `GSTIN ${supplier.gstin}` : 'GSTIN not recorded'}
+                      </ContactLine>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                      <span className="text-[0.6875rem] text-muted-foreground">
+                        Terms · {supplier.paymentTermsDays} days
+                      </span>
+                      {canManage ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => statusMutation.mutate(supplier)}
+                          disabled={statusMutation.isPending}
+                        >
+                          <Power aria-hidden="true" />
+                          {supplier.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full min-w-[54rem] text-left text-sm">
+                  <caption className="sr-only">Suppliers in this organization</caption>
+                  <thead>
+                    <tr className="border-y border-border/70 bg-muted/35 text-[0.625rem] font-bold tracking-[0.1em] text-muted-foreground uppercase">
+                      <th scope="col" className="px-3 py-2.5 font-bold">
+                        Supplier
+                      </th>
+                      <th scope="col" className="px-3 py-2.5 font-bold">
+                        Contact
+                      </th>
+                      <th scope="col" className="px-3 py-2.5 font-bold">
+                        GSTIN
+                      </th>
+                      <th scope="col" className="px-3 py-2.5 font-bold">
+                        Terms
+                      </th>
+                      <th scope="col" className="px-3 py-2.5 font-bold">
+                        Status
+                      </th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-bold">
+                        Actions
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-border/70">
+                    {suppliers.data?.map((supplier) => (
+                      <tr key={supplier.id} className="transition-colors hover:bg-secondary/35">
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-2.5">
+                            <SupplierAvatar name={supplier.name} />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium">{supplier.name}</p>
+                              <p className="mt-0.5 max-w-64 truncate text-xs text-muted-foreground">
+                                {supplier.address ?? 'No address'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-3">
+                          <p>{supplier.contactName ?? '—'}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {supplier.phone ?? supplier.email ?? '—'}
+                          </p>
+                        </td>
+                        <td className="py-3 pr-3 font-mono text-xs">{supplier.gstin ?? '—'}</td>
+                        <td className="py-3 pr-3 text-xs tabular-nums">
+                          {supplier.paymentTermsDays} days
+                        </td>
+                        <td className="py-3 pr-3">{statusBadge(supplier.status)}</td>
+                        <td className="py-3 text-right">
+                          {canManage ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => statusMutation.mutate(supplier)}
+                              disabled={statusMutation.isPending}
+                            >
+                              <Power aria-hidden="true" />
+                              {supplier.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                            </Button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : null}
         </CardContent>
       </Card>

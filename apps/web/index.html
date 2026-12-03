@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -8,22 +8,23 @@
       name="description"
       content="RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing, and reporting."
     />
-    <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#eef4e8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d1914" media="(prefers-color-scheme: dark)" />
     <title>RetailFlow — Retail operations platform</title>
     <script>
       (function () {
         try {
           var stored = localStorage.getItem('retailflow-theme');
-          var isDark = stored ? stored === 'dark' : true;
+          var isDark = stored ? stored === 'dark' : false;
           document.documentElement.classList.toggle('dark', isDark);
           document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
         } catch (error) {
-          document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = 'light';
         }
       })();
     </script>
   </head>
+
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

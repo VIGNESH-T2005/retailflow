@@ -21,6 +21,7 @@ function toTaxSetting(row: NonNullable<TaxSettingRow>): TaxSetting {
     standardRateBps: row.standardRateBps,
     reducedRateBps: row.reducedRateBps,
     pricesIncludeTax: row.pricesIncludeTax,
+    gstScheme: row.gstScheme,
     invoicePrefix: row.invoicePrefix,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -74,6 +75,7 @@ export async function editTaxSetting(
       ...(input.standardRateBps !== undefined ? { standardRateBps: input.standardRateBps } : {}),
       ...(input.reducedRateBps !== undefined ? { reducedRateBps: input.reducedRateBps } : {}),
       ...(input.pricesIncludeTax !== undefined ? { pricesIncludeTax: input.pricesIncludeTax } : {}),
+      ...(input.gstScheme !== undefined ? { gstScheme: input.gstScheme } : {}),
       ...(input.invoicePrefix !== undefined ? { invoicePrefix: input.invoicePrefix } : {}),
     });
 

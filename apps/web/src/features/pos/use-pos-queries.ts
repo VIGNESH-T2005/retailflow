@@ -1,10 +1,12 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { UpdateTaxSettingRequest } from '@retailflow/contracts';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchBranches,
   fetchCustomers,
   fetchRecentSales,
   fetchTaxSetting,
   searchPosProducts,
+  updateTaxSetting,
 } from './api';
 
 export function useBranches(organizationId: string | undefined) {
@@ -22,6 +24,17 @@ export function useTaxSetting(organizationId: string | undefined) {
     queryFn: ({ signal }) => fetchTaxSetting(organizationId ?? '', signal),
     enabled: Boolean(organizationId),
     staleTime: 60_000,
+  });
+}
+
+export function useUpdateTaxSetting(organizationId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: UpdateTaxSettingRequest) => updateTaxSetting(organizationId ?? '', input),
+    onSuccess: (setting) => {
+      queryClient.setQueryData(['pos', 'tax-setting', organizationId], setting);
+    },
   });
 }
 

@@ -26,7 +26,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "npm run db:generate && npm run build -w @retailflow/contracts && npm run test -w @retailflow/api",
+    "test": "npm run db:generate && npm run build -w @retailflow/contracts && npm run test -w @retailflow/api && npm run test -w @retailflow/web",
     "test:watch": "npm run test:watch -w @retailflow/api",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
     "db:generate": "npm run db:generate -w @retailflow/api",

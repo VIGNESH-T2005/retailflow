@@ -1,28 +1,12 @@
 import type { Sale } from '@retailflow/contracts';
-import { formatMoney } from '@retailflow/contracts';
-import Decimal from 'decimal.js';
 import { CheckCircle2, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { formatCurrency, formatDateTime, formatTaxRate } from '@/lib/format';
+import { formatCurrency, formatDateTime, formatQuantity } from '@/lib/format';
+import { taxBreakdown } from './gst-breakdown';
 
 interface ReceiptDialogProps {
   sale: Sale;
   onClose: () => void;
-}
-
-function taxBreakdown(
-  items: Array<{ taxRateBps: number; taxAmount: string }>,
-): Array<{ rate: number; amount: string }> {
-  const buckets = new Map<number, Decimal>();
-
-  for (const item of items) {
-    const current = buckets.get(item.taxRateBps) ?? new Decimal(0);
-    buckets.set(item.taxRateBps, current.plus(item.taxAmount));
-  }
-
-  return [...buckets.entries()]
-    .sort(([left], [right]) => left - right)
-    .map(([rate, amount]) => ({ rate, amount: formatMoney(amount) }));
 }
 
 export function ReceiptDialog({ sale, onClose }: ReceiptDialogProps) {
@@ -33,7 +17,7 @@ export function ReceiptDialog({ sale, onClose }: ReceiptDialogProps) {
   }
 
   const snapshot = invoice.snapshot;
-  const breakdown = taxBreakdown(snapshot.items);
+  const breakdown = taxBreakdown(snapshot.items, snapshot.gstScheme);
 
   return (
     <div
@@ -121,10 +105,8 @@ export function ReceiptDialog({ sale, onClose }: ReceiptDialogProps) {
                   <td className="pt-1 pr-2">
                     <span className="block">{item.name}</span>
                     <span className="block text-[10px] text-neutral-600">
-                      {Number(item.quantity).toLocaleString(undefined, {
-                        maximumFractionDigits: 3,
-                      })}{' '}
-                      {item.unit} × {formatCurrency(item.unitPrice, snapshot.currency)}
+                      {formatQuantity(item.quantity)} {item.unit} ×{' '}
+                      {formatCurrency(item.unitPrice, snapshot.currency)}
                     </span>
                     {Number(item.discountAmount) > 0 ? (
                       <span className="block text-[10px] text-neutral-600">
@@ -154,8 +136,8 @@ export function ReceiptDialog({ sale, onClose }: ReceiptDialogProps) {
               </div>
             ) : null}
             {breakdown.map((entry) => (
-              <div key={entry.rate} className="flex justify-between gap-2">
-                <span>GST @ {formatTaxRate(entry.rate)}</span>
+              <div key={entry.label} className="flex justify-between gap-2">
+                <span>{entry.label}</span>
                 <span>{formatCurrency(entry.amount, snapshot.currency)}</span>
               </div>
             ))}
@@ -200,7 +182,11 @@ export function ReceiptDialog({ sale, onClose }: ReceiptDialogProps) {
 
           <footer className="text-center text-[10px]">
             <p className="font-semibold">Thank you for shopping with us.</p>
-            <p>Prices in {snapshot.currency}. Keep this invoice for returns.</p>
+            <p>
+              Prices in {snapshot.currency}.{' '}
+              {snapshot.pricesIncludeTax ? 'Prices include GST.' : 'GST added at checkout.'}
+            </p>
+            <p>Keep this invoice for returns.</p>
             <p className="mt-2">{snapshot.invoiceNumber}</p>
           </footer>
         </article>

@@ -40,7 +40,7 @@ export const timezoneSchema = z
   .max(64)
   .refine((value) => {
     try {
-      new Intl.DateTimeFormat('en-US', { timeZone: value });
+      new Intl.DateTimeFormat('en-IN', { timeZone: value });
       return true;
     } catch {
       return false;
@@ -66,8 +66,8 @@ export const createOrganizationRequestSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
     slug: organizationSlugSchema,
-    timezone: timezoneSchema.default('UTC'),
-    currency: currencySchema.default('USD'),
+    timezone: timezoneSchema.default('Asia/Kolkata'),
+    currency: currencySchema.default('INR'),
   })
   .strict();
 

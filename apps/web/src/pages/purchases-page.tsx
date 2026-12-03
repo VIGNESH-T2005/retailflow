@@ -14,6 +14,9 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Mandala, PageOrnament } from '@/components/ui/mandala';
+import { PageHeader } from '@/components/ui/page-header';
 import { useSession } from '@/features/auth/use-session';
 import { useBranches } from '@/features/pos/use-pos-queries';
 import { PurchaseOrderDetail } from '@/features/purchasing/purchase-order-detail';
@@ -27,7 +30,7 @@ import { formatCurrency, formatDateTime, getErrorMessage } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const selectClassName =
-  'h-9 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50';
+  'h-10 rounded-xl border border-input bg-card px-3 text-sm shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50';
 
 function statusBadge(status: PurchaseOrderStatus) {
   if (status === 'RECEIVED') {
@@ -84,109 +87,91 @@ export function PurchasesPage() {
 
   if (organizations.length === 0) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <Building2 className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">No organization yet</h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Ask an owner to add you to an organization before managing purchase orders.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={Building2}
+        title="No organization yet"
+        description="Ask an owner to add you to an organization before managing purchase orders."
+      />
     );
   }
 
   if (!canRead) {
     return (
-      <Card>
-        <CardContent className="grid place-items-center px-6 py-12 text-center">
-          <ShoppingCart className="size-7 text-muted-foreground" aria-hidden="true" />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">
-            Purchasing access is restricted
-          </h1>
-          <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Your role does not include the <code className="font-mono">purchase:read</code>{' '}
-            permission.
-          </p>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={ShoppingCart}
+        title="Purchasing access is restricted"
+        description="Your role does not include the purchase:read permission."
+      />
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-primary/25 bg-primary/10 text-primary">
-              <ShoppingCart aria-hidden="true" />
-              Purchasing
-            </Badge>
-            <Badge variant="muted">{organization?.slug}</Badge>
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Purchase orders</h1>
-          <p className="text-sm text-muted-foreground">
-            Draft orders, receive stock, record supplier invoices, and return goods to vendors.
-          </p>
+    <div className="relative isolate space-y-5">
+      <PageOrnament />
+
+      <PageHeader
+        eyebrow="Purchasing"
+        title="Purchase orders"
+        description="Draft orders, receive stock, record supplier invoices, and return goods to vendors."
+      />
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/80 p-3 shadow-[var(--elevation-soft)] sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="space-y-1">
+          <label
+            htmlFor="purchase-organization"
+            className="block text-[0.6875rem] font-medium text-muted-foreground"
+          >
+            Organization
+          </label>
+          <select
+            id="purchase-organization"
+            className={cn(selectClassName, 'w-full sm:w-52')}
+            value={organization?.id ?? ''}
+            onChange={(event) => switchOrganization(event.target.value)}
+            disabled={organizations.length < 2}
+          >
+            {organizations.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="space-y-1">
-            <label
-              htmlFor="purchase-organization"
-              className="text-[0.6875rem] font-medium text-muted-foreground"
-            >
-              Organization
-            </label>
-            <select
-              id="purchase-organization"
-              className={cn(selectClassName, 'w-full sm:w-52')}
-              value={organization?.id ?? ''}
-              onChange={(event) => switchOrganization(event.target.value)}
-              disabled={organizations.length < 2}
-            >
-              {organizations.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor="purchase-branch"
-              className="text-[0.6875rem] font-medium text-muted-foreground"
-            >
-              Receiving branch
-            </label>
-            <select
-              id="purchase-branch"
-              className={cn(selectClassName, 'w-full sm:w-44')}
-              value={activeBranch?.id ?? ''}
-              onChange={(event) => setBranchId(event.target.value)}
-              disabled={!branches.data || branches.data.length < 2}
-            >
-              {(branches.data ?? []).map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name} ({branch.code})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {canManage ? (
-            <Button
-              onClick={() => {
-                setSelectedOrderId(undefined);
-                setFormOpen((open) => !open);
-              }}
-            >
-              {formOpen ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
-              {formOpen ? 'Close form' : 'New purchase order'}
-            </Button>
-          ) : null}
+        <div className="space-y-1">
+          <label
+            htmlFor="purchase-branch"
+            className="block text-[0.6875rem] font-medium text-muted-foreground"
+          >
+            Receiving branch
+          </label>
+          <select
+            id="purchase-branch"
+            className={cn(selectClassName, 'w-full sm:w-44')}
+            value={activeBranch?.id ?? ''}
+            onChange={(event) => setBranchId(event.target.value)}
+            disabled={!branches.data || branches.data.length < 2}
+          >
+            {(branches.data ?? []).map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name} ({branch.code})
+              </option>
+            ))}
+          </select>
         </div>
+
+        {canManage ? (
+          <Button
+            className="sm:ml-auto"
+            onClick={() => {
+              setSelectedOrderId(undefined);
+              setFormOpen((open) => !open);
+            }}
+          >
+            {formOpen ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
+            {formOpen ? 'Close form' : 'New purchase order'}
+          </Button>
+        ) : null}
       </div>
 
       {formOpen && canManage && organization && activeBranch ? (
@@ -244,9 +229,17 @@ export function PurchasesPage() {
           ) : null}
         </div>
       ) : (
-        <Card>
+        <Card className="relative isolate overflow-hidden">
+          <Mandala className="pointer-events-none absolute -top-24 -right-20 size-64 text-gold opacity-[0.045]" />
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-gold to-success"
+          />
           <CardHeader>
-            <CardTitle className="text-base">Purchase orders</CardTitle>
+            <p className="text-[0.625rem] font-bold tracking-[0.16em] text-primary uppercase">
+              Order book
+            </p>
+            <CardTitle className="font-display text-xl">Purchase orders</CardTitle>
             <CardDescription>
               {orders.data?.length ?? 0} order{(orders.data?.length ?? 0) === 1 ? '' : 's'} in this
               organization.
@@ -271,30 +264,30 @@ export function PurchasesPage() {
             ) : null}
 
             {!orders.isPending && (orders.data?.length ?? 0) === 0 ? (
-              <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center">
-                <ClipboardList
-                  className="mx-auto size-6 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <p className="mt-3 text-sm font-medium">No purchase orders yet</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {canManage
+              <EmptyState
+                icon={ClipboardList}
+                title="No purchase orders yet"
+                description={
+                  canManage
                     ? 'Create a draft order, then mark it ordered when it is sent to the supplier.'
-                    : 'Orders raised by your team will appear here.'}
-                </p>
-                {canManage ? (
-                  <Button className="mt-4" onClick={() => setFormOpen(true)}>
-                    <Plus aria-hidden="true" />
-                    New purchase order
-                  </Button>
-                ) : null}
-              </div>
+                    : 'Orders raised by your team will appear here.'
+                }
+                action={
+                  canManage ? (
+                    <Button onClick={() => setFormOpen(true)}>
+                      <Plus aria-hidden="true" />
+                      New purchase order
+                    </Button>
+                  ) : undefined
+                }
+                className="border-0 bg-transparent py-6"
+              />
             ) : null}
 
             {(orders.data?.length ?? 0) > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[54rem] text-left text-sm">
-                  <thead className="border-b border-border text-[0.6875rem] tracking-wider text-muted-foreground uppercase">
+                  <thead className="border-y border-border/70 bg-muted/35 text-[0.625rem] font-bold tracking-[0.1em] text-muted-foreground uppercase">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Order</th>
                       <th className="px-3 py-2 font-semibold">Supplier</th>
