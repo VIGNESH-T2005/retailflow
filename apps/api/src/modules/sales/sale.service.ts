@@ -286,6 +286,283 @@ export async function getInvoice(tenant: TenantContext, saleId: string): Promise
   return toInvoice(sale.invoice);
 }
 
+export interface PreparedSaleContext {
+  organization: NonNullable<Awaited<ReturnType<typeof findOrganizationById>>>;
+  branch: NonNullable<Awaited<ReturnType<typeof findSaleBranch>>>;
+  customer: Awaited<ReturnType<typeof findSaleCustomer>>;
+  items: CheckoutRequest['items'];
+  productsById: Map<string, CheckoutProductRow>;
+  calculated: CalculatedSale;
+  taxSetting: NonNullable<TaxSettingRow>;
+}
+
+export async function prepareSaleContext(
+  transaction: Parameters<typeof findOrganizationById>[0],
+  organizationId: string,
+  input: Pick<CheckoutRequest, 'branchId' | 'customerId' | 'items'>,
+  options: { lockedQuantities?: Map<string, string> } = {},
+): Promise<PreparedSaleContext> {
+  const organization = await findOrganizationById(transaction, organizationId);
+  if (!organization) {
+    throw new AppError(404, 'NOT_FOUND', 'Organization not found.');
+  }
+
+  const branch = await findSaleBranch(transaction, organizationId, input.branchId);
+  if (!branch) {
+    throw new AppError(404, 'NOT_FOUND', 'Branch not found.');
+  }
+  if (!branch.isActive) {
+    throw new AppError(409, 'CONFLICT', 'This branch is inactive.');
+  }
+
+  const customer = input.customerId
+    ? await findSaleCustomer(transaction, organizationId, input.customerId)
+    : null;
+  if (input.customerId && !customer) {
+    throw new AppError(404, 'NOT_FOUND', 'Customer not found.');
+  }
+
+  const products = await findCheckoutProducts(
+    transaction,
+    organizationId,
+    input.items.map((item) => item.productId),
+  );
+  const productsById = new Map(products.map((product) => [product.id, product]));
+  for (const item of input.items) {
+    if (!productsById.has(item.productId)) {
+      throw new AppError(404, 'NOT_FOUND', 'One or more products were not found.');
+    }
+  }
+
+  const lockedQuantities = options.lockedQuantities ?? new Map<string, string>();
+  if (!options.lockedQuantities) {
+    const orderedProductIds = [...productsById.keys()].sort();
+    for (const productId of orderedProductIds) {
+      const locked = await lockInventoryLevel(transaction, organizationId, branch.id, productId);
+      lockedQuantities.set(productId, locked.quantity);
+    }
+  }
+
+  let taxSetting = await findTaxSetting(transaction, organizationId);
+  if (!taxSetting) {
+    taxSetting = await upsertTaxSetting(transaction, organizationId, organization.name);
+  }
+
+  for (const [index, item] of input.items.entries()) {
+    const available = toDecimal(lockedQuantities.get(item.productId) ?? '0');
+    const requested = toDecimal(item.quantity);
+    if (requested.greaterThan(available)) {
+      throw new AppError(409, 'CONFLICT', 'Insufficient stock for one or more items.', [
+        {
+          field: `items[${index}].quantity`,
+          code: 'INSUFFICIENT_STOCK',
+          message: `Only ${formatDecimalQuantity(available)} is available for this product at this branch.`,
+        },
+      ]);
+    }
+  }
+
+  const calculated = calculateSale(
+    {
+      standardRateBps: taxSetting.standardRateBps,
+      reducedRateBps: taxSetting.reducedRateBps,
+      pricesIncludeTax: taxSetting.pricesIncludeTax,
+    },
+    input.items.map((item) => {
+      const product = productsById.get(item.productId);
+      if (!product) {
+        throw new Error('Validated checkout product disappeared.');
+      }
+
+      return {
+        unitPrice: formatMoney(product.sellingPrice),
+        quantity: item.quantity,
+        discount: item.discount,
+        taxCategory: product.taxCategory,
+      };
+    }),
+  );
+
+  return {
+    organization,
+    branch,
+    customer,
+    items: input.items,
+    productsById,
+    calculated,
+    taxSetting,
+  };
+}
+
+export interface PersistSaleInput {
+  normalizedPayments: NormalizedPayment[];
+  amountPaid: string;
+  changeDue: string;
+  notes: string | null;
+  idempotencyKey: string;
+  requestHash: string;
+  auditMetadata?: Record<string, string | number | boolean | string[] | null>;
+}
+
+export async function persistSale(
+  transaction: Parameters<typeof findOrganizationById>[0],
+  tenant: TenantContext,
+  actorUserId: string,
+  prepared: PreparedSaleContext,
+  input: PersistSaleInput,
+  metadata: RequestMetadata,
+): Promise<{ saleId: string; invoiceNumber: string }> {
+  const allocation = await allocateInvoiceNumber(transaction, tenant.organizationId);
+  const invoiceSequence = allocation[0]?.last_invoice_number;
+  const invoicePrefix = allocation[0]?.invoice_prefix;
+
+  if (!invoiceSequence || !invoicePrefix) {
+    throw new Error('Invoice number allocation did not return a sequence.');
+  }
+
+  const completedAt = new Date();
+  const invoiceNumber = `${invoicePrefix}-${String(invoiceSequence).padStart(6, '0')}`;
+  const saleId = randomUUID();
+
+  await createSale(transaction, {
+    id: saleId,
+    organizationId: tenant.organizationId,
+    branchId: prepared.branch.id,
+    customerId: prepared.customer?.id ?? null,
+    currency: prepared.organization.currency,
+    subtotal: prepared.calculated.subtotal,
+    discountTotal: prepared.calculated.discountTotal,
+    taxTotal: prepared.calculated.taxTotal,
+    total: prepared.calculated.total,
+    amountPaid: input.amountPaid,
+    changeDue: input.changeDue,
+    pricesIncludeTax: prepared.taxSetting.pricesIncludeTax,
+    notes: input.notes,
+    idempotencyKey: input.idempotencyKey,
+    requestHash: input.requestHash,
+    createdByUserId: actorUserId,
+    completedAt,
+  });
+
+  await createSaleItems(
+    transaction,
+    prepared.items.map((item, index) => {
+      const product = prepared.productsById.get(item.productId);
+      const line = prepared.calculated.lines[index];
+      if (!product || !line) {
+        throw new Error('Calculated checkout line was missing.');
+      }
+
+      return {
+        organizationId: tenant.organizationId,
+        saleId,
+        productId: product.id,
+        name: product.name,
+        sku: product.sku,
+        barcode: product.barcode,
+        unit: product.unit,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        grossAmount: line.grossAmount,
+        discountAmount: line.discountAmount,
+        netAmount: line.netAmount,
+        taxCategory: line.taxCategory,
+        taxRateBps: line.taxRateBps,
+        taxAmount: line.taxAmount,
+        lineTotal: line.lineTotal,
+        costPrice: formatMoney(product.costPrice),
+      };
+    }),
+  );
+
+  await createPayments(
+    transaction,
+    input.normalizedPayments.map((payment, index) => ({
+      organizationId: tenant.organizationId,
+      saleId,
+      method: payment.method,
+      sequence: index + 1,
+      amount: payment.amount,
+      tenderedAmount: payment.tenderedAmount,
+      changeAmount: payment.changeAmount,
+      reference: payment.reference,
+      createdByUserId: actorUserId,
+    })),
+  );
+
+  await createSaleStockMovements(
+    transaction,
+    prepared.items.map((item, index) => {
+      const line = prepared.calculated.lines[index];
+      if (!line) {
+        throw new Error('Calculated checkout line was missing.');
+      }
+
+      return {
+        organizationId: tenant.organizationId,
+        branchId: prepared.branch.id,
+        productId: item.productId,
+        saleId,
+        quantityDelta: formatQuantity(`-${line.quantity}`),
+        note: `POS sale ${invoiceNumber}`,
+        createdByUserId: actorUserId,
+      };
+    }),
+  );
+
+  const snapshot = buildInvoiceSnapshot({
+    invoiceNumber,
+    issuedAt: completedAt,
+    currency: prepared.organization.currency,
+    timezone: prepared.organization.timezone,
+    taxSetting: prepared.taxSetting,
+    customer: prepared.customer,
+    items: prepared.items.map((item, index) => {
+      const product = prepared.productsById.get(item.productId);
+      const line = prepared.calculated.lines[index];
+      if (!product || !line) {
+        throw new Error('Invoice snapshot items did not match calculated lines.');
+      }
+
+      return { product, line };
+    }),
+    calculated: prepared.calculated,
+    payments: input.normalizedPayments,
+    amountPaid: input.amountPaid,
+    changeDue: input.changeDue,
+    notes: input.notes,
+  });
+
+  await createInvoice(transaction, {
+    organizationId: tenant.organizationId,
+    saleId,
+    invoiceNumber,
+    sequence: invoiceSequence,
+    status: 'ISSUED',
+    currency: prepared.organization.currency,
+    snapshot,
+    issuedAt: completedAt,
+  });
+
+  await recordAudit(transaction, {
+    action: AUDIT_ACTIONS.SALE_COMPLETED,
+    organizationId: tenant.organizationId,
+    actorUserId,
+    targetType: 'sale',
+    targetId: saleId,
+    metadata: {
+      invoiceNumber,
+      branchId: prepared.branch.id,
+      total: prepared.calculated.total,
+      paymentMethods: input.normalizedPayments.map((payment) => payment.method),
+      ...input.auditMetadata,
+    },
+    ...auditFields(metadata),
+  });
+
+  return { saleId, invoiceNumber };
+}
+
 export async function checkoutSale(
   tenant: TenantContext,
   actorUserId: string,
@@ -321,234 +598,23 @@ export async function checkoutSale(
           return replaySale(duplicate, requestHash);
         }
 
-        const organization = await findOrganizationById(transaction, tenant.organizationId);
-        if (!organization) {
-          throw new AppError(404, 'NOT_FOUND', 'Organization not found.');
-        }
-
-        const branch = await findSaleBranch(transaction, tenant.organizationId, input.branchId);
-        if (!branch) {
-          throw new AppError(404, 'NOT_FOUND', 'Branch not found.');
-        }
-        if (!branch.isActive) {
-          throw new AppError(409, 'CONFLICT', 'This branch is inactive.');
-        }
-
-        const customer = input.customerId
-          ? await findSaleCustomer(transaction, tenant.organizationId, input.customerId)
-          : null;
-        if (input.customerId && !customer) {
-          throw new AppError(404, 'NOT_FOUND', 'Customer not found.');
-        }
-
-        const products = await findCheckoutProducts(
+        const prepared = await prepareSaleContext(transaction, tenant.organizationId, input);
+        const paymentCalculation = calculatePayments(prepared.calculated.total, input.payments);
+        const { saleId } = await persistSale(
           transaction,
-          tenant.organizationId,
-          input.items.map((item) => item.productId),
-        );
-        const productsById = new Map(products.map((product) => [product.id, product]));
-        for (const item of input.items) {
-          if (!productsById.has(item.productId)) {
-            throw new AppError(404, 'NOT_FOUND', 'One or more products were not found.');
-          }
-        }
-
-        const lockedQuantities = new Map<string, string>();
-        const orderedProductIds = [...productsById.keys()].sort();
-        for (const productId of orderedProductIds) {
-          const locked = await lockInventoryLevel(
-            transaction,
-            tenant.organizationId,
-            branch.id,
-            productId,
-          );
-          lockedQuantities.set(productId, locked.quantity);
-        }
-
-        let taxSetting = await findTaxSetting(transaction, tenant.organizationId);
-        if (!taxSetting) {
-          taxSetting = await upsertTaxSetting(
-            transaction,
-            tenant.organizationId,
-            organization.name,
-          );
-        }
-
-        for (const [index, item] of input.items.entries()) {
-          const available = toDecimal(lockedQuantities.get(item.productId) ?? '0');
-          const requested = toDecimal(item.quantity);
-          if (requested.greaterThan(available)) {
-            throw new AppError(409, 'CONFLICT', 'Insufficient stock for one or more items.', [
-              {
-                field: `items[${index}].quantity`,
-                code: 'INSUFFICIENT_STOCK',
-                message: `Only ${formatDecimalQuantity(available)} is available for this product at this branch.`,
-              },
-            ]);
-          }
-        }
-
-        const calculated = calculateSale(
-          {
-            standardRateBps: taxSetting.standardRateBps,
-            reducedRateBps: taxSetting.reducedRateBps,
-            pricesIncludeTax: taxSetting.pricesIncludeTax,
-          },
-          input.items.map((item) => {
-            const product = productsById.get(item.productId);
-            if (!product) {
-              throw new Error('Validated checkout product disappeared.');
-            }
-
-            return {
-              unitPrice: formatMoney(product.sellingPrice),
-              quantity: item.quantity,
-              discount: item.discount,
-              taxCategory: product.taxCategory,
-            };
-          }),
-        );
-
-        const paymentCalculation = calculatePayments(calculated.total, input.payments);
-        const allocation = await allocateInvoiceNumber(transaction, tenant.organizationId);
-        const invoiceSequence = allocation[0]?.last_invoice_number;
-        const invoicePrefix = allocation[0]?.invoice_prefix;
-
-        if (!invoiceSequence || !invoicePrefix) {
-          throw new Error('Invoice number allocation did not return a sequence.');
-        }
-
-        const completedAt = new Date();
-        const invoiceNumber = `${invoicePrefix}-${String(invoiceSequence).padStart(6, '0')}`;
-        const saleId = randomUUID();
-
-        await createSale(transaction, {
-          id: saleId,
-          organizationId: tenant.organizationId,
-          branchId: branch.id,
-          customerId: customer?.id ?? null,
-          currency: organization.currency,
-          subtotal: calculated.subtotal,
-          discountTotal: calculated.discountTotal,
-          taxTotal: calculated.taxTotal,
-          total: calculated.total,
-          amountPaid: paymentCalculation.amountPaid,
-          changeDue: paymentCalculation.changeDue,
-          pricesIncludeTax: taxSetting.pricesIncludeTax,
-          notes: input.notes ?? null,
-          idempotencyKey,
-          requestHash,
-          createdByUserId: actorUserId,
-          completedAt,
-        });
-
-        await createSaleItems(
-          transaction,
-          input.items.map((item, index) => {
-            const product = productsById.get(item.productId);
-            const line = calculated.lines[index];
-            if (!product || !line) {
-              throw new Error('Calculated checkout line was missing.');
-            }
-
-            return {
-              organizationId: tenant.organizationId,
-              saleId,
-              productId: product.id,
-              name: product.name,
-              sku: product.sku,
-              barcode: product.barcode,
-              unit: product.unit,
-              quantity: line.quantity,
-              unitPrice: line.unitPrice,
-              grossAmount: line.grossAmount,
-              discountAmount: line.discountAmount,
-              netAmount: line.netAmount,
-              taxCategory: line.taxCategory,
-              taxRateBps: line.taxRateBps,
-              taxAmount: line.taxAmount,
-              lineTotal: line.lineTotal,
-              costPrice: formatMoney(product.costPrice),
-            };
-          }),
-        );
-
-        await createPayments(
-          transaction,
-          paymentCalculation.payments.map((payment, index) => ({
-            organizationId: tenant.organizationId,
-            saleId,
-            method: payment.method,
-            sequence: index + 1,
-            amount: payment.amount,
-            tenderedAmount: payment.tenderedAmount,
-            changeAmount: payment.changeAmount,
-            reference: payment.reference,
-            createdByUserId: actorUserId,
-          })),
-        );
-
-        await createSaleStockMovements(
-          transaction,
-          input.items.map((item) => ({
-            organizationId: tenant.organizationId,
-            branchId: branch.id,
-            productId: item.productId,
-            saleId,
-            quantityDelta: formatQuantity(`-${item.quantity}`),
-            note: `POS sale ${invoiceNumber}`,
-            createdByUserId: actorUserId,
-          })),
-        );
-
-        const snapshot = buildInvoiceSnapshot({
-          invoiceNumber,
-          issuedAt: completedAt,
-          currency: organization.currency,
-          timezone: organization.timezone,
-          taxSetting,
-          customer,
-          items: input.items.map((item, index) => {
-            const product = productsById.get(item.productId);
-            const line = calculated.lines[index];
-            if (!product || !line) {
-              throw new Error('Invoice snapshot items did not match calculated lines.');
-            }
-
-            return { product, line };
-          }),
-          calculated,
-          payments: paymentCalculation.payments,
-          amountPaid: paymentCalculation.amountPaid,
-          changeDue: paymentCalculation.changeDue,
-          notes: input.notes ?? null,
-        });
-
-        await createInvoice(transaction, {
-          organizationId: tenant.organizationId,
-          saleId,
-          invoiceNumber,
-          sequence: invoiceSequence,
-          status: 'ISSUED',
-          currency: organization.currency,
-          snapshot,
-          issuedAt: completedAt,
-        });
-
-        await recordAudit(transaction, {
-          action: AUDIT_ACTIONS.SALE_COMPLETED,
-          organizationId: tenant.organizationId,
+          tenant,
           actorUserId,
-          targetType: 'sale',
-          targetId: saleId,
-          metadata: {
-            invoiceNumber,
-            branchId: branch.id,
-            total: calculated.total,
-            paymentMethods: paymentCalculation.payments.map((payment) => payment.method),
+          prepared,
+          {
+            normalizedPayments: paymentCalculation.payments,
+            amountPaid: paymentCalculation.amountPaid,
+            changeDue: paymentCalculation.changeDue,
+            notes: input.notes ?? null,
+            idempotencyKey,
+            requestHash,
           },
-          ...auditFields(metadata),
-        });
+          metadata,
+        );
 
         const created = await findSaleById(transaction, tenant.organizationId, saleId);
         if (!created) {

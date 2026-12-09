@@ -81,6 +81,32 @@ export function findSaleById(database: DatabaseClient, organizationId: string, s
   });
 }
 
+export function updateSaleStatus(
+  database: DatabaseClient,
+  organizationId: string,
+  saleId: string,
+  status: 'COMPLETED' | 'VOIDED',
+) {
+  return database.sale.update({
+    where: { organizationId_id: { organizationId, id: saleId } },
+    data: { status },
+    select: { id: true, status: true },
+  });
+}
+
+export function updateInvoiceStatus(
+  database: DatabaseClient,
+  organizationId: string,
+  saleId: string,
+  status: 'ISSUED' | 'VOIDED',
+) {
+  return database.invoice.update({
+    where: { organizationId_saleId: { organizationId, saleId } },
+    data: { status },
+    select: { id: true, status: true },
+  });
+}
+
 export function findSaleByIdempotencyKey(
   database: DatabaseClient,
   organizationId: string,

@@ -164,6 +164,7 @@ export function createStockMovement(
     purchaseReceiptId?: string | undefined;
     purchaseReturnId?: string | undefined;
     saleReturnId?: string | undefined;
+    saleVoidId?: string | undefined;
   },
 ) {
   const data: Prisma.StockMovementUncheckedCreateInput = {
@@ -178,6 +179,7 @@ export function createStockMovement(
     ...(input.purchaseReceiptId ? { purchaseReceiptId: input.purchaseReceiptId } : {}),
     ...(input.purchaseReturnId ? { purchaseReturnId: input.purchaseReturnId } : {}),
     ...(input.saleReturnId ? { saleReturnId: input.saleReturnId } : {}),
+    ...(input.saleVoidId ? { saleVoidId: input.saleVoidId } : {}),
   };
 
   return database.stockMovement.create({

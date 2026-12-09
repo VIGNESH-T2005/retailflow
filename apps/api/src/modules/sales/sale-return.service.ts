@@ -84,7 +84,7 @@ interface ReturnLinePlan {
   amounts: ReturnLineAmounts;
 }
 
-interface FinalizeItem {
+export interface FinalizeItem {
   saleItemId: string;
   productId: string;
   name: string;
@@ -309,7 +309,7 @@ function quantityConflict(message: string, field: string, code: string): AppErro
   return new AppError(409, 'CONFLICT', message, [{ field, code, message }]);
 }
 
-function accumulateCompleted(
+export function accumulateCompleted(
   rows: Awaited<ReturnType<typeof findCompletedReturnItemsForSale>>,
 ): Map<string, AmountAccumulator> {
   const bySaleItem = new Map<string, AmountAccumulator>();
@@ -343,7 +343,7 @@ function accumulatePending(
   return bySaleItem;
 }
 
-function buildLinePlans(
+export function buildLinePlans(
   sale: SaleDetailRow,
   input: CreateSaleReturnRequest,
   completedByItem: Map<string, AmountAccumulator>,
@@ -503,7 +503,7 @@ function buildCreditNoteSnapshot(input: {
   });
 }
 
-async function planRefunds(
+export async function planRefunds(
   transaction: Parameters<typeof findPaymentsForRefund>[0],
   organizationId: string,
   saleId: string,
@@ -556,7 +556,7 @@ async function planRefunds(
   }
 }
 
-async function finalizeApprovedReturn(
+export async function finalizeApprovedReturn(
   transaction: Parameters<typeof findPaymentsForRefund>[0],
   tenant: TenantContext,
   actorUserId: string,

@@ -36,6 +36,8 @@ interface PaymentPanelProps {
   submitting: boolean;
   checkoutError: string | null;
   disabled?: boolean;
+  actionLabel?: string;
+  busyLabel?: string;
 }
 
 export function PaymentPanel({
@@ -50,6 +52,8 @@ export function PaymentPanel({
   submitting,
   checkoutError,
   disabled = false,
+  actionLabel,
+  busyLabel,
 }: PaymentPanelProps) {
   const amountAvailable = Number(summary.remaining) > 0 ? summary.remaining : total;
   const canCheckout =
@@ -285,7 +289,9 @@ export function PaymentPanel({
         ) : (
           <ReceiptText aria-hidden="true" />
         )}
-        {submitting ? 'Completing sale…' : `Charge ${formatCurrency(total, currency)}`}
+        {submitting
+          ? (busyLabel ?? 'Completing sale…')
+          : (actionLabel ?? `Charge ${formatCurrency(total, currency)}`)}
       </Button>
     </div>
   );

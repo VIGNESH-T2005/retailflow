@@ -1,15 +1,22 @@
 import {
   creditNoteEnvelopeSchema,
+  saleExchangeEnvelopeSchema,
+  saleExchangesEnvelopeSchema,
   saleReturnEnvelopeSchema,
   saleReturnableEnvelopeSchema,
   saleReturnsEnvelopeSchema,
+  saleVoidEnvelopeSchema,
   salesEnvelopeSchema,
+  type CreateSaleExchangeRequest,
   type CreateSaleReturnRequest,
+  type CreateSaleVoidRequest,
   type CreditNote,
   type Sale,
+  type SaleExchange,
   type SaleReturn,
   type SaleReturnable,
   type SaleReturnStatus,
+  type SaleVoid,
 } from '@retailflow/contracts';
 import { apiRequest } from '@/lib/api-client';
 
@@ -111,6 +118,51 @@ export async function fetchCreditNote(
   const envelope = await apiRequest(`/orgs/${organizationId}/returns/${saleReturnId}/credit-note`, {
     schema: creditNoteEnvelopeSchema,
     ...(signal ? { signal } : {}),
+  });
+
+  return envelope.data;
+}
+
+export async function fetchSaleExchanges(
+  organizationId: string,
+  saleId: string,
+  signal?: AbortSignal,
+): Promise<SaleExchange[]> {
+  const envelope = await apiRequest(`/orgs/${organizationId}/sales/${saleId}/exchanges`, {
+    schema: saleExchangesEnvelopeSchema,
+    ...(signal ? { signal } : {}),
+  });
+
+  return envelope.data;
+}
+
+export async function voidSale(
+  organizationId: string,
+  saleId: string,
+  idempotencyKey: string,
+  input: CreateSaleVoidRequest,
+): Promise<SaleVoid> {
+  const envelope = await apiRequest(`/orgs/${organizationId}/sales/${saleId}/void`, {
+    schema: saleVoidEnvelopeSchema,
+    method: 'POST',
+    body: input,
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+
+  return envelope.data;
+}
+
+export async function createSaleExchange(
+  organizationId: string,
+  saleId: string,
+  idempotencyKey: string,
+  input: CreateSaleExchangeRequest,
+): Promise<SaleExchange> {
+  const envelope = await apiRequest(`/orgs/${organizationId}/sales/${saleId}/exchanges`, {
+    schema: saleExchangeEnvelopeSchema,
+    method: 'POST',
+    body: input,
+    headers: { 'Idempotency-Key': idempotencyKey },
   });
 
   return envelope.data;

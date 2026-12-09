@@ -117,6 +117,21 @@ export function findPendingReturnForSale(
   });
 }
 
+export function findBlockingReturnForSale(
+  database: DatabaseClient,
+  organizationId: string,
+  saleId: string,
+) {
+  return database.saleReturn.findFirst({
+    where: {
+      organizationId,
+      saleId,
+      status: { in: ['PENDING_APPROVAL', 'COMPLETED'] },
+    },
+    select: { returnNumber: true, status: true },
+  });
+}
+
 export interface SaleReturnListFilters {
   page: number;
   pageSize: number;
