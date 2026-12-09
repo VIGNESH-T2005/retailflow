@@ -3,12 +3,13 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 6: sale returns, refunds, and credit notes**.
+This repository is currently at **Phase 7: sale voids and exchanges**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 customers, GST settings, checkout, split payments, invoices, thermal receipts, suppliers, purchase
 orders, goods receipts, supplier invoices, purchase returns, sale returns, refunds, credit notes,
-the business settings screen, the overview dashboard, and their tests are implemented.
+same-day sale voids, exchanges, the business settings screen, the overview dashboard, and their
+tests are implemented.
 
 ## What is included
 
@@ -53,9 +54,21 @@ the business settings screen, the overview dashboard, and their tests are implem
 - `RET-000001` return numbers and `CN-000001` GST credit notes issued from configurable atomic
   sequences. Credit notes snapshot the seller, customer, invoice, return lines, tax split, refunds,
   and timestamp for reprinting.
-- A `/returns` screen with completed-sale selection, per-line quantity and disposition controls,
-  live refund estimates, approval/rejection actions, return history, and printable credit notes. The
-  POS receipt dialog links straight to the selected sale's return flow.
+- Same-day sale voids that reverse a completed sale in full. A `VOID-000001` document transitions the
+  sale and its invoice to `VOIDED`, refunds every original tender, writes positive `RETURN` stock
+  movements for all lines, and keeps the sale, invoice, refunds, stock ledger, and audit trail
+  immutable. Owners, administrators, and managers hold `sale:void`; a sale with completed returns
+  cannot be voided.
+- Exchanges that settle a completed return and a replacement sale in one transaction. The return is
+  refunded in full with a GST credit note and restocks first, then the replacement sale is priced from
+  current tax settings and paid in full. An `EXC-000001` document records the net settlement as
+  `CUSTOMER_PAYS`, `STORE_REFUNDS`, or `EVEN` and links the return, credit note, and replacement
+  invoice.
+- A `/returns` screen with completed-sale selection, return/exchange mode toggle, per-line quantity
+  and disposition controls, live refund estimates, approval/rejection actions, return history,
+  printable credit notes, a void confirmation dialog, an exchange builder with a replacement cart and
+  settlement summary, and exchange history. The POS receipt dialog links straight to the selected
+  sale's return flow.
 - An overview dashboard with today's takings and bill metrics compared with yesterday, a seven-day
   sales trend, payment-method split, low-stock watch, open purchase orders, and recent sales.
 - A `/settings` screen for business identity, GSTIN, address, invoice prefix, standard and reduced
@@ -558,6 +571,38 @@ Credit notes snapshot the seller and customer GST details, invoice number and da
 disposition, CGST/SGST or IGST split, refunds, and issuance time so a historical note reprints
 exactly as issued.
 
+### Sale voids and exchanges
+
+| Method | Endpoint                                      | Required permission           |
+| ------ | --------------------------------------------- | ----------------------------- |
+| `GET`  | `/api/v1/orgs/:orgId/sales/:saleId/void`      | `sale:create`                 |
+| `POST` | `/api/v1/orgs/:orgId/sales/:saleId/void`      | `sale:void`                   |
+| `GET`  | `/api/v1/orgs/:orgId/sales/:saleId/exchanges` | `sale:create`                 |
+| `POST` | `/api/v1/orgs/:orgId/sales/:saleId/exchanges` | `sale:create` + `sale:refund` |
+
+A void reverses a completed sale from the same business day in full. The API locks the sale, rejects
+sales that already have completed or pending returns, allocates a `VOID-000001` number, refunds every
+original tender up to its captured amount, writes positive `RETURN` movements for all lines, and only
+then transitions the sale and its invoice to `VOIDED`. The void document snapshots totals, line
+quantities, refunds, the reason (`CUSTOMER_REQUEST`, `PRICING_ERROR`, `PAYMENT_ERROR`, `DUPLICATE`, or
+`OTHER`), notes, and the acting user. Voids require an `Idempotency-Key` header and record a
+`sale.voided` audit entry. A sale with returns can never be voided, because its refunds and credit
+notes already form an irreversible reversal trail.
+
+An exchange accepts `returnItems`, replacement `items`, `payments`, a reason, and optional notes. In
+one transaction the API creates and immediately completes a return exactly like the returns flow
+(full refund of the returned lines, GST credit note, restock or write-off per line), restocks before
+the replacement is priced, then checks out the replacement sale and pays it in full from current tax
+settings. The `EXC-000001` document stores the return total, replacement total, and net settlement:
+`CUSTOMER_PAYS`, `STORE_REFUNDS`, or `EVEN`, with the exact amounts. Payment totals must equal the
+replacement sale total. Exchanges require `sale:create` and `sale:refund`, so cashiers cannot execute
+them, and they require an `Idempotency-Key` header; replaying a key with the same request returns the
+original exchange, while a different payload returns `409 CONFLICT`.
+
+Void and exchange documents, their refunds, and their stock movements are append-only. Deferred
+triggers validate void and exchange totals at commit, and a refund must reference exactly one of a
+return or a void.
+
 ### Errors
 
 Expected and unexpected failures use one envelope, and every response carries an `X-Request-Id`
@@ -597,7 +642,10 @@ sequences, sale returns and lines, refunds, credit notes, disposition and reason
 composite foreign keys, deferred total and quantity checks, refund-to-payment validation, financial
 immutability, and append-only triggers for returns, refunds, credit notes, and return lines. The
 payment-sequence migration backfills the original tender order and enforces it with a unique
-`sale_id, sequence` key so split-payment refunds are deterministic.
+`sale_id, sequence` key so split-payment refunds are deterministic. The sale-voids-and-exchanges
+migration adds void and exchange sequences, sale void and sale exchange documents, void-linked refunds
+and stock movements, the exactly-one-source refund constraint, same-day void and append-only guards,
+deferred total validation, and tenant-safe composite foreign keys.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -670,6 +718,11 @@ tests need no database or browser. The integration suites verify:
   role-boundary enforcement for refunds.
 - Credit-note snapshots, tenant isolation, immutable return/refund/credit-note rows, append-only
   database triggers, and concurrent returns that refund remaining stock exactly once.
+- Same-day sale voids, full refund and stock reversal, `VOIDED` sale and invoice transitions,
+  blocking on completed or pending returns, permission boundaries, idempotent replay, and concurrent
+  void serialization.
+- Exchange refund, charge, and even settlements, same-item exchanges, replacement invoice issuance,
+  credit-note linking, over-return rejection, append-only exchange guards, and tenant isolation.
 
 ## Quality gates
 
@@ -682,9 +735,9 @@ npm run verify
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, POS calculation,
 checkout concurrency, invoice preservation, purchasing, receiving, supplier invoices, purchase
-returns, sale returns, refund allocation, approvals, credit notes, return concurrency, cross-tenant
-isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
-cleanly with strict TypeScript and zero lint warnings.
+returns, sale returns, refund allocation, approvals, credit notes, return concurrency, sale voids,
+exchanges, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
+workspace also builds cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -694,14 +747,14 @@ Not implemented yet, by design:
 - Custom roles beyond the fixed system role catalog.
 - Branch-scoped membership assignments and per-branch authorization.
 - Product images, variants, bundles, transfers, and stock counts.
-- Sale voids, exchanges, and offline checkout.
+- Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
 - Catalog, inventory, and customer management screens beyond the POS, supplier, purchase-order,
   purchase-history, settings, and dashboard screens.
 - Reporting exports, end-of-day reconciliation, and analytics beyond the overview dashboard.
 
-Sales, payments, invoices, refunds, credit notes, and stock movements are intentionally append-only.
-Purchase documents are also append-only apart from their explicit status and received/returned
-counters. Completed sales are never edited by a return: the return, refunds, credit note, stock
-movements, and audit entries form a linked reversal trail. Sale voids should follow the same
-reversal-record pattern.
+Sales, payments, invoices, refunds, credit notes, void and exchange documents, and stock movements
+are intentionally append-only. Purchase documents are also append-only apart from their explicit
+status and received/returned counters. Completed sales are never edited by a return or a void: the
+return, refunds, credit notes, void, replacement sale, stock movements, and audit entries form linked
+reversal and exchange trails.
