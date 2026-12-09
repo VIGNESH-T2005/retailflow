@@ -70,7 +70,7 @@ const saleSelect = {
   },
   createdBy: { select: { id: true, displayName: true } },
   items: { select: saleItemSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-  payments: { select: paymentSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+  payments: { select: paymentSelect, orderBy: [{ sequence: 'asc' }, { id: 'asc' }] },
   invoice: { select: invoiceSelect },
 } satisfies Prisma.SaleSelect;
 
@@ -184,6 +184,7 @@ export interface CreatePaymentData {
   organizationId: string;
   saleId: string;
   method: 'CASH' | 'UPI' | 'CARD';
+  sequence: number;
   amount: string;
   tenderedAmount: string | null;
   changeAmount: string | null;

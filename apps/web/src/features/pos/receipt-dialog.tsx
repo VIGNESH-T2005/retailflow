@@ -1,5 +1,5 @@
 import type { Sale } from '@retailflow/contracts';
-import { CheckCircle2, Printer, X } from 'lucide-react';
+import { CheckCircle2, Printer, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatCurrency, formatDateTime, formatQuantity } from '@/lib/format';
 import { taxBreakdown } from './gst-breakdown';
@@ -7,9 +7,10 @@ import { taxBreakdown } from './gst-breakdown';
 interface ReceiptDialogProps {
   sale: Sale;
   onClose: () => void;
+  onReturn?: () => void;
 }
 
-export function ReceiptDialog({ sale, onClose }: ReceiptDialogProps) {
+export function ReceiptDialog({ sale, onClose, onReturn }: ReceiptDialogProps) {
   const invoice = sale.invoice;
 
   if (!invoice) {
@@ -33,6 +34,12 @@ export function ReceiptDialog({ sale, onClose }: ReceiptDialogProps) {
             Sale completed
           </div>
           <div className="flex items-center gap-2">
+            {onReturn ? (
+              <Button variant="outline" size="sm" onClick={onReturn}>
+                <RotateCcw aria-hidden="true" />
+                Return items
+              </Button>
+            ) : null}
             <Button size="sm" onClick={() => window.print()}>
               <Printer aria-hidden="true" />
               Print

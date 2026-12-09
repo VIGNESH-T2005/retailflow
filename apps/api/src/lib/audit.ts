@@ -30,6 +30,9 @@ export const AUDIT_ACTIONS = {
   PURCHASE_RECEIVED: 'purchase.received',
   SUPPLIER_INVOICE_CREATED: 'supplier_invoice.created',
   PURCHASE_RETURNED: 'purchase.returned',
+  SALE_RETURN_REQUESTED: 'sale.return_requested',
+  SALE_RETURN_COMPLETED: 'sale.return_completed',
+  SALE_RETURN_REJECTED: 'sale.return_rejected',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

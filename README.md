@@ -3,12 +3,12 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 5.5: Indian localization, GST settings, and the store dashboard**.
+This repository is currently at **Phase 6: sale returns, refunds, and credit notes**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 customers, GST settings, checkout, split payments, invoices, thermal receipts, suppliers, purchase
-orders, goods receipts, supplier invoices, purchase returns, the business settings screen, the
-overview dashboard, and their tests are implemented.
+orders, goods receipts, supplier invoices, purchase returns, sale returns, refunds, credit notes,
+the business settings screen, the overview dashboard, and their tests are implemented.
 
 ## What is included
 
@@ -41,6 +41,21 @@ overview dashboard, and their tests are implemented.
   `SALE` stock movements, allocate invoice numbers without `MAX()+1`, and validate every total
   again at commit.
 - An 80 mm thermal receipt view backed by the immutable invoice snapshot, with browser print styles.
+- Partial and full sale returns against original invoice lines. Return prices, discounts, and GST come
+  from the sale-line snapshot, and the final remaining quantity refunds the exact remainder.
+- Return dispositions per line: `RESTOCK` writes `RETURN` / `CUSTOMER_RETURN` movements, while
+  `WRITE_OFF` records the damage without increasing branch stock.
+- Refunds allocated back to the original captured tenders in payment order, capped by each tender's
+  unrefunded balance, with `CASH`, `UPI`, and `CARD` recorded as separate refund rows.
+- Approval workflow: cashiers create `PENDING_APPROVAL` requests, while owners, admins, and managers
+  with `sale:refund` auto-approve and complete their own returns. Managers can approve or reject
+  pending requests with a reason.
+- `RET-000001` return numbers and `CN-000001` GST credit notes issued from configurable atomic
+  sequences. Credit notes snapshot the seller, customer, invoice, return lines, tax split, refunds,
+  and timestamp for reprinting.
+- A `/returns` screen with completed-sale selection, per-line quantity and disposition controls,
+  live refund estimates, approval/rejection actions, return history, and printable credit notes. The
+  POS receipt dialog links straight to the selected sale's return flow.
 - An overview dashboard with today's takings and bill metrics compared with yesterday, a seven-day
   sales trend, payment-method split, low-stock watch, open purchase orders, and recent sales.
 - A `/settings` screen for business identity, GSTIN, address, invoice prefix, standard and reduced
@@ -89,8 +104,8 @@ manager, and cashier accounts, catalog products, opening stock, customers, suppl
 order, and India-ready GST settings. It refuses to run when `NODE_ENV=production`.
 
 Open http://localhost:5173, sign in with a seeded account such as `owner@riverside.test`, and choose
-**Point of sale**, **Suppliers**, or **Purchase orders**. The password is the `SEED_PASSWORD` value
-you configured.
+**Point of sale**, **Returns & refunds**, **Suppliers**, or **Purchase orders**. The password is the
+`SEED_PASSWORD` value you configured.
 
 On Windows PowerShell, copy the environment file with:
 
@@ -505,6 +520,44 @@ at transaction commit.
 `pageSize`. Sale detail and invoice endpoints include the original invoice snapshot. The web
 register uses that snapshot for the 80 mm receipt, not current product or customer data.
 
+### Sale returns, refunds, and credit notes
+
+| Method | Endpoint                                                | Required permission |
+| ------ | ------------------------------------------------------- | ------------------- |
+| `GET`  | `/api/v1/orgs/:orgId/sales/:saleId/returnable`          | `sale:create`       |
+| `GET`  | `/api/v1/orgs/:orgId/sales/:saleId/returns`             | `sale:create`       |
+| `POST` | `/api/v1/orgs/:orgId/sales/:saleId/returns`             | `sale:create`       |
+| `GET`  | `/api/v1/orgs/:orgId/returns`                           | `sale:create`       |
+| `GET`  | `/api/v1/orgs/:orgId/returns/:saleReturnId`             | `sale:create`       |
+| `POST` | `/api/v1/orgs/:orgId/returns/:saleReturnId/approve`     | `sale:refund`       |
+| `POST` | `/api/v1/orgs/:orgId/returns/:saleReturnId/reject`      | `sale:refund`       |
+| `GET`  | `/api/v1/orgs/:orgId/returns/:saleReturnId/credit-note` | `sale:create`       |
+
+A return targets a completed sale and references the original `saleItemId` values. The API
+recomputes every line from the sale-line snapshot, so partial quantities receive a proportional
+share of the original gross, discount, net, and GST; the final remaining quantity refunds the exact
+remainder. `RESTOCK` writes a positive `RETURN` movement with reason `CUSTOMER_RETURN`, while
+`WRITE_OFF` records the disposition without changing stock. Returns that exceed the unreturned
+quantity, or overlap another pending request, fail with `409 CONFLICT`.
+
+Refunds follow the original captured payments in payment order and are capped by each tender's
+unrefunded balance. The return total is split back across `CASH`, `UPI`, and `CARD` as separate
+refund rows, and the original payment reference is carried onto the refund. A return request is
+created as `PENDING_APPROVAL`; callers with `sale:refund` auto-approve and complete it in the same
+transaction. Pending requests reserve their quantities until a manager approves or rejects them, so
+they can never be refunded twice.
+
+Creating, approving, and rejecting require a unique `Idempotency-Key` header. Replaying the same key
+returns the original result with `Idempotent-Replay: true`; reusing it with a different payload
+returns `409 CONFLICT`. Completed returns lock the parent sale, revalidate remaining quantities,
+allocate the next `RET-000001` number, write refunds and stock movements, issue a `CN-000001` credit
+note from the configurable credit-note prefix, and record `sale.return_requested`,
+`sale.return_completed`, or `sale.return_rejected` audit entries. Return rows, refunds, credit notes,
+and return lines are append-only; only the explicit pending-to-decided status transition is allowed.
+Credit notes snapshot the seller and customer GST details, invoice number and date, returned lines,
+disposition, CGST/SGST or IGST split, refunds, and issuance time so a historical note reprints
+exactly as issued.
+
 ### Errors
 
 Expected and unexpected failures use one envelope, and every response carries an `X-Request-Id`
@@ -539,7 +592,12 @@ returns, document sequences, purchasing permissions, tenant-safe composite forei
 draft-edit guards, document immutability triggers, and the deferred over-invoice constraint. A
 follow-up migration allows draft orders to change branch, supplier, and financial fields. The
 localization migration adds the `GstScheme` enum and the organization default scheme so checkout can
-snapshot CGST/SGST or IGST per invoice.
+snapshot CGST/SGST or IGST per invoice. The sale-returns migration adds return and credit-note
+sequences, sale returns and lines, refunds, credit notes, disposition and reason enums, tenant-safe
+composite foreign keys, deferred total and quantity checks, refund-to-payment validation, financial
+immutability, and append-only triggers for returns, refunds, credit notes, and return lines. The
+payment-sequence migration backfills the original tender order and enforces it with a unique
+`sale_id, sequence` key so split-payment refunds are deterministic.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -606,6 +664,12 @@ tests need no database or browser. The integration suites verify:
   invoice history.
 - Purchase returns, returnable and stock guards, idempotent retries, ledger link integrity, and
   purchase audit actions.
+- Full and partial sale returns, snapshot repricing, restock versus write-off movements, split-tender
+  refund allocation, sequential returns, over-return rejection, and returnable balances.
+- Cashier pending requests, manager approval and rejection, approval idempotency replay, and
+  role-boundary enforcement for refunds.
+- Credit-note snapshots, tenant isolation, immutable return/refund/credit-note rows, append-only
+  database triggers, and concurrent returns that refund remaining stock exactly once.
 
 ## Quality gates
 
@@ -618,8 +682,9 @@ npm run verify
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, POS calculation,
 checkout concurrency, invoice preservation, purchasing, receiving, supplier invoices, purchase
-returns, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
-workspace also builds cleanly with strict TypeScript and zero lint warnings.
+returns, sale returns, refund allocation, approvals, credit notes, return concurrency, cross-tenant
+isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
+cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -629,13 +694,14 @@ Not implemented yet, by design:
 - Custom roles beyond the fixed system role catalog.
 - Branch-scoped membership assignments and per-branch authorization.
 - Product images, variants, bundles, transfers, and stock counts.
-- Sales returns, refunds, sale voids, credit notes, exchanges, and offline checkout.
+- Sale voids, exchanges, and offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
 - Catalog, inventory, and customer management screens beyond the POS, supplier, purchase-order,
   purchase-history, settings, and dashboard screens.
 - Reporting exports, end-of-day reconciliation, and analytics beyond the overview dashboard.
 
-Sales, payments, invoices, and stock movements are intentionally append-only. Purchase documents are
-also append-only apart from their explicit status and received/returned counters. Sales returns and
-voids should be added as reversal records with their own audit trail rather than by mutating
-completed sales.
+Sales, payments, invoices, refunds, credit notes, and stock movements are intentionally append-only.
+Purchase documents are also append-only apart from their explicit status and received/returned
+counters. Completed sales are never edited by a return: the return, refunds, credit note, stock
+movements, and audit entries form a linked reversal trail. Sale voids should follow the same
+reversal-record pattern.

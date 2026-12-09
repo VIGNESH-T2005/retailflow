@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   Plus,
   ReceiptText,
+  RotateCcw,
   ScanBarcode,
   Settings2,
   ShoppingCart,
@@ -53,6 +54,7 @@ const navigationGroups: NavigationGroup[] = [
       { to: '/purchases', label: 'Purchase orders', icon: ShoppingCart },
       { to: '/suppliers', label: 'Suppliers', icon: Truck },
       { to: '/purchase-history', label: 'Purchase history', icon: ReceiptText },
+      { to: '/returns', label: 'Returns & refunds', icon: RotateCcw, permission: 'sale:create' },
     ],
   },
   {

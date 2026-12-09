@@ -475,10 +475,11 @@ export async function checkoutSale(
 
         await createPayments(
           transaction,
-          paymentCalculation.payments.map((payment) => ({
+          paymentCalculation.payments.map((payment, index) => ({
             organizationId: tenant.organizationId,
             saleId,
             method: payment.method,
+            sequence: index + 1,
             amount: payment.amount,
             tenderedAmount: payment.tenderedAmount,
             changeAmount: payment.changeAmount,

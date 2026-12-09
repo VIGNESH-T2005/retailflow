@@ -19,6 +19,7 @@ import {
   Store,
 } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageOrnament } from '@/components/ui/mandala';
@@ -59,6 +60,7 @@ function errorMessage(error: unknown): string {
 export function PosPage() {
   const session = useSession();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const draft = useCheckoutDraft();
   const [organizationId, setOrganizationId] = useState<string | undefined>();
   const [branchId, setBranchId] = useState<string | undefined>();
@@ -547,7 +549,15 @@ export function PosPage() {
       </div>
 
       {receiptSale ? (
-        <ReceiptDialog sale={receiptSale} onClose={() => setReceiptSale(null)} />
+        <ReceiptDialog
+          sale={receiptSale}
+          onClose={() => setReceiptSale(null)}
+          onReturn={() => {
+            const saleId = receiptSale.id;
+            setReceiptSale(null);
+            void navigate(`/returns?saleId=${saleId}`);
+          }}
+        />
       ) : null}
 
       {receiptSale ? (

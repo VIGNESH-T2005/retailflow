@@ -1,5 +1,6 @@
 import {
   checkoutRequestSchema,
+  createSaleReturnRequestSchema,
   idempotencyKeySchema,
   salesListQuerySchema,
 } from '@retailflow/contracts';
@@ -8,6 +9,7 @@ import { AppError } from '../../lib/app-error.js';
 import { getRequestMetadata } from '../../lib/request-metadata.js';
 import { parseUuidParam, requireAuth, requireTenant } from '../../lib/request-context.js';
 import { requirePermission } from '../../middleware/authorize.js';
+import * as saleReturnService from './sale-return.service.js';
 import * as saleService from './sale.service.js';
 
 export const saleRouter = Router();
@@ -50,6 +52,62 @@ saleRouter.post('/', requirePermission('sale:create'), async (request, response)
 
   response.setHeader('Location', `/api/v1/orgs/${tenant.organizationId}/sales/${result.sale.id}`);
   response.status(result.replay ? 200 : 201).json({ data: result.sale });
+});
+
+saleRouter.get(
+  '/:saleId/returnable',
+  requirePermission('sale:create'),
+  async (request, response) => {
+    const saleId = parseUuidParam(request.params.saleId, 'Sale not found.');
+    const returnable = await saleReturnService.getSaleReturnable(requireTenant(request), saleId);
+
+    response.status(200).json({ data: returnable });
+  },
+);
+
+saleRouter.get('/:saleId/returns', requirePermission('sale:create'), async (request, response) => {
+  const saleId = parseUuidParam(request.params.saleId, 'Sale not found.');
+  const returns = await saleReturnService.getSaleReturnsForSale(requireTenant(request), saleId);
+
+  response.status(200).json({ data: returns });
+});
+
+saleRouter.post('/:saleId/returns', requirePermission('sale:create'), async (request, response) => {
+  const auth = requireAuth(request);
+  const tenant = requireTenant(request);
+  const saleId = parseUuidParam(request.params.saleId, 'Sale not found.');
+  const idempotencyHeader = request.header('Idempotency-Key');
+
+  if (!idempotencyHeader) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'The Idempotency-Key header is required.', [
+      {
+        field: 'Idempotency-Key',
+        code: 'REQUIRED',
+        message: 'Send a unique Idempotency-Key header for each return attempt.',
+      },
+    ]);
+  }
+
+  const idempotencyKey = idempotencyKeySchema.parse(idempotencyHeader);
+  const input = createSaleReturnRequestSchema.parse(request.body);
+  const result = await saleReturnService.createSaleReturn(
+    tenant,
+    auth.user.id,
+    saleId,
+    idempotencyKey,
+    input,
+    getRequestMetadata(request),
+  );
+
+  if (result.replay) {
+    response.setHeader('Idempotent-Replay', 'true');
+  }
+
+  response.setHeader(
+    'Location',
+    `/api/v1/orgs/${tenant.organizationId}/returns/${result.saleReturn.id}`,
+  );
+  response.status(result.replay ? 200 : 201).json({ data: result.saleReturn });
 });
 
 saleRouter.get('/:saleId', requirePermission('sale:create'), async (request, response) => {

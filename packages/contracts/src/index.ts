@@ -7,4 +7,6 @@ export * from './pagination.js';
 export * from './pos-calculation.js';
 export * from './purchasing-calculation.js';
 export * from './purchasing.js';
+export * from './returns-calculation.js';
+export * from './returns.js';
 export * from './sales.js';
