@@ -3,13 +3,14 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 8: reporting and end-of-day reconciliation**.
+This repository is currently at **Phase 9: catalog, inventory, and customer management screens**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 customers, GST settings, checkout, split payments, invoices, thermal receipts, suppliers, purchase
 orders, goods receipts, supplier invoices, purchase returns, sale returns, refunds, credit notes,
 same-day sale voids, exchanges, the business settings screen, the overview dashboard, the day report,
-tender and GST reconciliation, append-only day closes, CSV exports, and their tests are implemented.
+tender and GST reconciliation, append-only day closes, CSV exports, catalog and inventory
+administration, the customer directory, and their tests are implemented.
 
 ## What is included
 
@@ -79,6 +80,17 @@ tender and GST reconciliation, append-only day closes, CSV exports, and their te
   hold `report:read`; cashiers do not.
 - Authenticated CSV exports for the line-level sales register and the GST summary, scoped by date
   range, branch, and tenant.
+- A `/catalog` screen for the full product and category catalog: debounced search, category and
+  status filters, pagination, create and edit dialogs with gross-margin feedback, archive
+  confirmation, and an inline category manager. Manage actions require `product:manage`; other roles
+  see a read-only catalog.
+- A `/inventory` screen with branch stock levels, search, a low-stock filter, and a paginated
+  append-only movement ledger. The adjustment dialog supports signed deltas or a physical counted
+  quantity, previews the projected stock, and posts through the existing transactional adjustment
+  API. Posting requires `inventory:adjust`.
+- A `/customers` searchable directory with name, phone, email, GSTIN, and billing address. Create
+  and edit dialogs validate against the shared customer contracts, and every role with
+  `customer:read` can browse while `customer:manage` controls writes.
 - An overview dashboard with today's takings and bill metrics compared with yesterday, a seven-day
   sales trend, payment-method split, low-stock watch, open purchase orders, and recent sales.
 - A `/settings` screen for business identity, GSTIN, address, invoice prefix, standard and reduced
@@ -804,8 +816,6 @@ Not implemented yet, by design:
 - Product images, variants, bundles, transfers, and stock counts.
 - Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
-- Catalog, inventory, and customer management screens beyond the POS, supplier, purchase-order,
-  purchase-history, settings, dashboard, returns, and reports screens.
 - Scheduled report delivery, custom report builders, and analytics beyond the day report, GST and
   tender reconciliation, CSV exports, and the overview dashboard.
 
