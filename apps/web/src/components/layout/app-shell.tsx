@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -16,6 +17,8 @@ import {
   Settings2,
   ShoppingCart,
   Truck,
+  UsersRound,
+  Warehouse,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -52,6 +55,9 @@ const navigationGroups: NavigationGroup[] = [
   {
     label: 'Operations',
     items: [
+      { to: '/catalog', label: 'Products & categories', icon: Package, permission: 'product:read' },
+      { to: '/inventory', label: 'Stock & movements', icon: Warehouse, permission: 'product:read' },
+      { to: '/customers', label: 'Customers', icon: UsersRound, permission: 'customer:read' },
       { to: '/purchases', label: 'Purchase orders', icon: ShoppingCart },
       { to: '/suppliers', label: 'Suppliers', icon: Truck },
       { to: '/purchase-history', label: 'Purchase history', icon: ReceiptText },

@@ -1,6 +1,9 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
 import { RequireAuth } from '@/features/auth/require-auth';
+import { CatalogPage } from '@/pages/catalog-page';
+import { CustomersPage } from '@/pages/customers-page';
+import { InventoryPage } from '@/pages/inventory-page';
 import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
 import { OverviewPage } from '@/pages/overview-page';
@@ -38,6 +41,21 @@ export const router = createBrowserRouter([
         path: 'pos',
         element: <PosPage />,
         handle: { title: 'Point of sale' },
+      },
+      {
+        path: 'catalog',
+        element: <CatalogPage />,
+        handle: { title: 'Products & categories' },
+      },
+      {
+        path: 'inventory',
+        element: <InventoryPage />,
+        handle: { title: 'Stock & movements' },
+      },
+      {
+        path: 'customers',
+        element: <CustomersPage />,
+        handle: { title: 'Customer directory' },
       },
       {
         path: 'returns',
