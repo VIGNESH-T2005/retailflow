@@ -102,7 +102,7 @@ const organizations: SeedOrganization[] = [
     currency: 'INR',
     taxAddress: '12 Venkatnarayana Road, T. Nagar, Chennai, Tamil Nadu 600017',
     users: [
-      { email: 'owner@riverside.test', displayName: 'Lakshmi Narayanan', roleKey: 'owner' },
+      { email: 'owner@riverside.test', displayName: 'Vignesh', roleKey: 'owner' },
       { email: 'manager@riverside.test', displayName: 'Karthik Subramanian', roleKey: 'manager' },
       { email: 'cashier@riverside.test', displayName: 'Divya Prakash', roleKey: 'cashier' },
     ],
