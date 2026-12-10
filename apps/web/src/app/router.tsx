@@ -16,6 +16,7 @@ import { RouteErrorPage } from '@/pages/route-error-page';
 import { SettingsPage } from '@/pages/settings-page';
 import { SuppliersPage } from '@/pages/suppliers-page';
 import { SystemPage } from '@/pages/system-page';
+import { TransfersPage } from '@/pages/transfers-page';
 
 export const router = createBrowserRouter([
   {
@@ -51,6 +52,11 @@ export const router = createBrowserRouter([
         path: 'inventory',
         element: <InventoryPage />,
         handle: { title: 'Stock & movements' },
+      },
+      {
+        path: 'transfers',
+        element: <TransfersPage />,
+        handle: { title: 'Stock transfers' },
       },
       {
         path: 'customers',

@@ -35,6 +35,10 @@ export const AUDIT_ACTIONS = {
   SALE_RETURN_REJECTED: 'sale.return_rejected',
   SALE_VOIDED: 'sale.voided',
   SALE_EXCHANGED: 'sale.exchanged',
+  STOCK_TRANSFER_CREATED: 'stock_transfer.created',
+  STOCK_TRANSFER_DISPATCHED: 'stock_transfer.dispatched',
+  STOCK_TRANSFER_RECEIVED: 'stock_transfer.received',
+  STOCK_TRANSFER_CANCELLED: 'stock_transfer.cancelled',
   REPORT_DAY_CLOSED: 'report.day_closed',
 } as const;
 

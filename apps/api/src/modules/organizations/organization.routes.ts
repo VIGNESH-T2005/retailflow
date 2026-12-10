@@ -28,6 +28,7 @@ import { saleRouter } from '../sales/sale.routes.js';
 import { taxSettingRouter } from '../sales/tax-setting.routes.js';
 import { reportRouter } from '../reports/report.routes.js';
 import { supplierRouter } from '../suppliers/supplier.routes.js';
+import { stockTransferRouter } from '../transfers/stock-transfer.routes.js';
 import * as organizationService from './organization.service.js';
 
 function requireAuth(request: Request): AuthContext {
@@ -88,6 +89,7 @@ organizationRouter.use('/:orgId/products', productRouter);
 organizationRouter.use('/:orgId/customers', customerRouter);
 organizationRouter.use('/:orgId/suppliers', supplierRouter);
 organizationRouter.use('/:orgId/inventory', inventoryRouter);
+organizationRouter.use('/:orgId/transfers', stockTransferRouter);
 organizationRouter.use('/:orgId/tax-settings', taxSettingRouter);
 organizationRouter.use('/:orgId/purchases', purchaseRouter);
 organizationRouter.use('/:orgId/purchase-invoices', supplierInvoiceRouter);

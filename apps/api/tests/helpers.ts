@@ -35,7 +35,7 @@ export async function resetDatabase(): Promise<void> {
   }
 
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "day_closes", "refunds", "credit_notes", "sale_return_items", "sale_returns", "purchase_return_items", "purchase_returns", "supplier_invoice_items", "supplier_invoices", "purchase_receipt_items", "purchase_receipts", "purchase_order_items", "purchase_orders", "purchase_sequences", "suppliers", "invoices", "payments", "sale_items", "sales", "customers", "tax_settings", "stock_movements", "inventory_levels", "products", "categories", "audit_logs", "sessions", "memberships", "role_permissions", "roles", "branches", "organizations", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "day_closes", "stock_transfer_items", "stock_transfers", "stock_transfer_sequences", "refunds", "credit_notes", "sale_return_items", "sale_returns", "purchase_return_items", "purchase_returns", "supplier_invoice_items", "supplier_invoices", "purchase_receipt_items", "purchase_receipts", "purchase_order_items", "purchase_orders", "purchase_sequences", "suppliers", "invoices", "payments", "sale_items", "sales", "customers", "tax_settings", "stock_movements", "inventory_levels", "products", "categories", "audit_logs", "sessions", "memberships", "role_permissions", "roles", "branches", "organizations", "users" RESTART IDENTITY CASCADE',
   );
 }
 

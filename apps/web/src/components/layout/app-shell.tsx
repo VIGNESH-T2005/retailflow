@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowLeftRight,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronRight,
@@ -57,6 +58,12 @@ const navigationGroups: NavigationGroup[] = [
     items: [
       { to: '/catalog', label: 'Products & categories', icon: Package, permission: 'product:read' },
       { to: '/inventory', label: 'Stock & movements', icon: Warehouse, permission: 'product:read' },
+      {
+        to: '/transfers',
+        label: 'Stock transfers',
+        icon: ArrowLeftRight,
+        permission: 'product:read',
+      },
       { to: '/customers', label: 'Customers', icon: UsersRound, permission: 'customer:read' },
       { to: '/purchases', label: 'Purchase orders', icon: ShoppingCart },
       { to: '/suppliers', label: 'Suppliers', icon: Truck },
