@@ -3,13 +3,13 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 7: sale voids and exchanges**.
+This repository is currently at **Phase 8: reporting and end-of-day reconciliation**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 customers, GST settings, checkout, split payments, invoices, thermal receipts, suppliers, purchase
 orders, goods receipts, supplier invoices, purchase returns, sale returns, refunds, credit notes,
-same-day sale voids, exchanges, the business settings screen, the overview dashboard, and their
-tests are implemented.
+same-day sale voids, exchanges, the business settings screen, the overview dashboard, the day report,
+tender and GST reconciliation, append-only day closes, CSV exports, and their tests are implemented.
 
 ## What is included
 
@@ -69,6 +69,16 @@ tests are implemented.
   printable credit notes, a void confirmation dialog, an exchange builder with a replacement cart and
   settlement summary, and exchange history. The POS receipt dialog links straight to the selected
   sale's return flow.
+- A server-computed day report for any business date and optional branch: gross and net sales, bill
+  and item counts, GST grouped by rate and `INTRA_STATE`/`INTER_STATE` scheme, captured versus
+  refunded tenders, returns, voids, exchanges, and pending return approvals. Business dates use the
+  organization time zone, so the report rolls over at local midnight.
+- Append-only `DC-000001` day closes that snapshot the complete day report together with the counted
+  cash and variance. A branch and business date can be closed once, retries replay the original
+  close, and a closed snapshot cannot be edited or reopened. Owners, administrators, and managers
+  hold `report:read`; cashiers do not.
+- Authenticated CSV exports for the line-level sales register and the GST summary, scoped by date
+  range, branch, and tenant.
 - An overview dashboard with today's takings and bill metrics compared with yesterday, a seven-day
   sales trend, payment-method split, low-stock watch, open purchase orders, and recent sales.
 - A `/settings` screen for business identity, GSTIN, address, invoice prefix, standard and reduced
@@ -117,8 +127,8 @@ manager, and cashier accounts, catalog products, opening stock, customers, suppl
 order, and India-ready GST settings. It refuses to run when `NODE_ENV=production`.
 
 Open http://localhost:5173, sign in with a seeded account such as `owner@riverside.test`, and choose
-**Point of sale**, **Returns & refunds**, **Suppliers**, or **Purchase orders**. The password is the
-`SEED_PASSWORD` value you configured.
+**Point of sale**, **Returns & refunds**, **Reports & reconciliation**, **Suppliers**, or **Purchase
+orders**. The password is the `SEED_PASSWORD` value you configured.
 
 On Windows PowerShell, copy the environment file with:
 
@@ -603,6 +613,40 @@ Void and exchange documents, their refunds, and their stock movements are append
 triggers validate void and exchange totals at commit, and a refund must reference exactly one of a
 return or a void.
 
+### Reporting and end-of-day reconciliation
+
+| Method | Endpoint                                             | Required permission |
+| ------ | ---------------------------------------------------- | ------------------- |
+| `GET`  | `/api/v1/orgs/:orgId/reports/day`                    | `report:read`       |
+| `GET`  | `/api/v1/orgs/:orgId/reports/day-closes`             | `report:read`       |
+| `GET`  | `/api/v1/orgs/:orgId/reports/day-closes/:dayCloseId` | `report:read`       |
+| `POST` | `/api/v1/orgs/:orgId/reports/day-closes`             | `report:read`       |
+| `GET`  | `/api/v1/orgs/:orgId/reports/exports/sales.csv`      | `report:read`       |
+| `GET`  | `/api/v1/orgs/:orgId/reports/exports/gst.csv`        | `report:read`       |
+
+`GET /reports/day?date=YYYY-MM-DD` accepts a business date in the organization time zone and an
+optional `branchId`. The server aggregates completed sales, approved returns, voids, and exchanges
+that fall inside that local trading day. Gross sales include voided bills; net sales subtract returns
+and voids. The GST table groups taxable value and tax by rate and by the invoice or credit-note
+snapshot scheme, splitting intra-state tax evenly into CGST and SGST and reporting inter-state tax as
+IGST. Tender rows report captured payments on sales and refunds on returns and voids, so the cash net
+is the expected drawer amount. Returns, voids, exchanges, and pending return approvals are reported
+separately instead of being silently netted away.
+
+`POST /reports/day-closes` accepts `branchId`, `businessDate`, `countedCash`, and optional `notes`,
+recomputes the day report inside a transaction, and stores the full report as a JSON snapshot with the
+expected cash, counted cash, variance, and closing user. It requires an `Idempotency-Key` header and
+returns the original close when the same key and payload are replayed. A `DC-000001` document is
+unique per branch and business date, future dates are rejected, and comparing the counted cash from a
+concurrent request serializes on the unique key. Day closes are append-only: no update or reopen path
+exists, and the database trigger rejects modifications. Every close records a `report.day_closed`
+audit entry.
+
+The CSV exports accept `from`, `to`, and optional `branchId`. The sales register is line-level, with
+invoice, completion time, branch, cashier, customer, sale status, SKU, product, quantity, unit, gross,
+discount, net, GST rate, GST amount, and line total. The GST summary mirrors the report table with one
+row per branch, rate, and scheme. Both respond with `text/csv` and a dated download filename.
+
 ### Errors
 
 Expected and unexpected failures use one envelope, and every response carries an `X-Request-Id`
@@ -645,7 +689,10 @@ payment-sequence migration backfills the original tender order and enforces it w
 `sale_id, sequence` key so split-payment refunds are deterministic. The sale-voids-and-exchanges
 migration adds void and exchange sequences, sale void and sale exchange documents, void-linked refunds
 and stock movements, the exactly-one-source refund constraint, same-day void and append-only guards,
-deferred total validation, and tenant-safe composite foreign keys.
+deferred total validation, and tenant-safe composite foreign keys. The day-closes migration adds the
+`DayClose` table, an atomic `last_day_close_number` sequence on tax settings, per-organization/branch
+business-date uniqueness, cash and arithmetic checks, the stored report snapshot, and an append-only
+trigger.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -683,8 +730,9 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 
 `npm test` applies committed migrations to `TEST_DATABASE_URL` (falling back to
 `retailflow_test` on `localhost:5432`) before running. The web workspace also runs fast Vitest unit
-tests for INR and date formatting, GST receipt splitting, and dashboard day and total helpers. Those
-tests need no database or browser. The integration suites verify:
+tests for INR and date formatting, GST receipt splitting, dashboard day and total helpers, and report
+business-date, variance, and total helpers. Those tests need no database or browser. The integration
+suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -723,6 +771,12 @@ tests need no database or browser. The integration suites verify:
   void serialization.
 - Exchange refund, charge, and even settlements, same-item exchanges, replacement invoice issuance,
   credit-note linking, over-return rejection, append-only exchange guards, and tenant isolation.
+- Day report aggregation over mixed sales, returns, voids, and exchanges; GST rate and scheme
+  snapshot splits; tender capture and refund nets; IST business-date boundaries; and CSV export
+  contents.
+- Day close idempotent replay and conflicting payloads, one close per branch and date, sequence
+  allocation across branches, future-date rejection, append-only database guards, audit entries,
+  `report:read` boundaries, tenant isolation, and concurrent closes.
 
 ## Quality gates
 
@@ -736,8 +790,9 @@ The suite covers liveness, readiness success and failure, request ID propagation
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, POS calculation,
 checkout concurrency, invoice preservation, purchasing, receiving, supplier invoices, purchase
 returns, sale returns, refund allocation, approvals, credit notes, return concurrency, sale voids,
-exchanges, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
-workspace also builds cleanly with strict TypeScript and zero lint warnings.
+exchanges, day reports, tender and GST reconciliation, day closes, CSV exports, cross-tenant
+isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
+cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -750,8 +805,9 @@ Not implemented yet, by design:
 - Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
 - Catalog, inventory, and customer management screens beyond the POS, supplier, purchase-order,
-  purchase-history, settings, and dashboard screens.
-- Reporting exports, end-of-day reconciliation, and analytics beyond the overview dashboard.
+  purchase-history, settings, dashboard, returns, and reports screens.
+- Scheduled report delivery, custom report builders, and analytics beyond the day report, GST and
+  tender reconciliation, CSV exports, and the overview dashboard.
 
 Sales, payments, invoices, refunds, credit notes, void and exchange documents, and stock movements
 are intentionally append-only. Purchase documents are also append-only apart from their explicit
