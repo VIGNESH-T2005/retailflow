@@ -3,14 +3,15 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 9: catalog, inventory, and customer management screens**.
+This repository is currently at **Phase 10: inter-branch stock transfers**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
-customers, GST settings, checkout, split payments, invoices, thermal receipts, suppliers, purchase
-orders, goods receipts, supplier invoices, purchase returns, sale returns, refunds, credit notes,
-same-day sale voids, exchanges, the business settings screen, the overview dashboard, the day report,
-tender and GST reconciliation, append-only day closes, CSV exports, catalog and inventory
-administration, the customer directory, and their tests are implemented.
+inter-branch stock transfers, customers, GST settings, checkout, split payments, invoices, thermal
+receipts, suppliers, purchase orders, goods receipts, supplier invoices, purchase returns, sale
+returns, refunds, credit notes, same-day sale voids, exchanges, the business settings screen, the
+overview dashboard, the day report, tender and GST reconciliation, append-only day closes, CSV
+exports, catalog and inventory administration, the customer directory, and their tests are
+implemented.
 
 ## What is included
 
@@ -88,6 +89,9 @@ administration, the customer directory, and their tests are implemented.
   append-only movement ledger. The adjustment dialog supports signed deltas or a physical counted
   quantity, previews the projected stock, and posts through the existing transactional adjustment
   API. Posting requires `inventory:adjust`.
+- A `/transfers` screen for inter-branch stock movements: filterable history, a draft builder sourced
+  from branch stock, and dispatch, receive, and cancel actions. Stock is deducted on dispatch, added
+  on receipt, and never moved by drafts or cancellations.
 - A `/customers` searchable directory with name, phone, email, GSTIN, and billing address. Create
   and edit dialogs validate against the shared customer contracts, and every role with
   `customer:read` can browse while `customer:manage` controls writes.
@@ -389,6 +393,32 @@ other, and the database rejects negative stock even for direct SQL.
 
 The stock ledger is append-only. `quantity_after` is computed by a trigger, and updates or deletes on
 `stock_movements` fail with a constraint error.
+
+### Stock transfers
+
+| Method | Endpoint                                             | Required permission |
+| ------ | ---------------------------------------------------- | ------------------- |
+| `GET`  | `/api/v1/orgs/:orgId/transfers`                      | `product:read`      |
+| `POST` | `/api/v1/orgs/:orgId/transfers`                      | `inventory:adjust`  |
+| `GET`  | `/api/v1/orgs/:orgId/transfers/:transferId`          | `product:read`      |
+| `POST` | `/api/v1/orgs/:orgId/transfers/:transferId/dispatch` | `inventory:adjust`  |
+| `POST` | `/api/v1/orgs/:orgId/transfers/:transferId/receive`  | `inventory:adjust`  |
+| `POST` | `/api/v1/orgs/:orgId/transfers/:transferId/cancel`   | `inventory:adjust`  |
+
+Transfers move stock between two active branches of the same organization. A transfer starts as a
+`DRAFT` and snapshots each item's name, SKU, unit, and quantity, so later catalog edits never rewrite
+the document. Creation requires an `Idempotency-Key`: a matching replay returns the original transfer
+with `Idempotent-Replay: true`, while reusing the key with a different payload returns
+`409 CONFLICT`. Transfers number as `TR-000001` per organization.
+
+Dispatching a draft locks the transfer row, validates source stock, writes `TRANSFER_OUT` movements,
+and deducts the source branch level; receiving writes `TRANSFER_IN` movements and adds the stock at
+the destination. Cancelling is allowed only from `DRAFT`, and neither a draft nor a cancellation moves
+stock. `RECEIVED` and `CANCELLED` are final. The list supports `page`, `pageSize`, `status`,
+`branchId` (either side of the route), and `q` (transfer number, note, or product). Archived products
+can still be transferred so legacy stock can be consolidated. Database triggers enforce distinct
+branches, positive quantities, one line per product, legal status transitions, append-only items, and
+at most one stock-movement source document.
 
 ### Customers and GST settings
 
@@ -742,9 +772,9 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 
 `npm test` applies committed migrations to `TEST_DATABASE_URL` (falling back to
 `retailflow_test` on `localhost:5432`) before running. The web workspace also runs fast Vitest unit
-tests for INR and date formatting, GST receipt splitting, dashboard day and total helpers, and report
-business-date, variance, and total helpers. Those tests need no database or browser. The integration
-suites verify:
+tests for INR and date formatting, GST receipt splitting, dashboard day and total helpers, report
+business-date, variance, and total helpers, and stock transfer item validation. Those tests need no
+database or browser. The integration suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -789,6 +819,9 @@ suites verify:
 - Day close idempotent replay and conflicting payloads, one close per branch and date, sequence
   allocation across branches, future-date rejection, append-only database guards, audit entries,
   `report:read` boundaries, tenant isolation, and concurrent closes.
+- Inter-branch transfer drafts, idempotent replay and conflicting payloads, dispatch stock
+  deduction, insufficient-stock rejection, receipt stock addition, cancel-only-from-draft guards,
+  inactive branch validation, list filters, tenant isolation, and permission boundaries.
 
 ## Quality gates
 
@@ -799,12 +832,12 @@ npm run verify
 ```
 
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
-malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, POS calculation,
-checkout concurrency, invoice preservation, purchasing, receiving, supplier invoices, purchase
-returns, sale returns, refund allocation, approvals, credit notes, return concurrency, sale voids,
-exchanges, day reports, tender and GST reconciliation, day closes, CSV exports, cross-tenant
-isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
-cleanly with strict TypeScript and zero lint warnings.
+malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, inter-branch stock
+transfers, POS calculation, checkout concurrency, invoice preservation, purchasing, receiving,
+supplier invoices, purchase returns, sale returns, refund allocation, approvals, credit notes, return
+concurrency, sale voids, exchanges, day reports, tender and GST reconciliation, day closes, CSV
+exports, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
+workspace also builds cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -813,14 +846,14 @@ Not implemented yet, by design:
 - Invitations, email verification, password reset, MFA, and SSO.
 - Custom roles beyond the fixed system role catalog.
 - Branch-scoped membership assignments and per-branch authorization.
-- Product images, variants, bundles, transfers, and stock counts.
+- Product images, variants, bundles, partial transfer receipts, and stock counts.
 - Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
 - Scheduled report delivery, custom report builders, and analytics beyond the day report, GST and
   tender reconciliation, CSV exports, and the overview dashboard.
 
-Sales, payments, invoices, refunds, credit notes, void and exchange documents, and stock movements
-are intentionally append-only. Purchase documents are also append-only apart from their explicit
-status and received/returned counters. Completed sales are never edited by a return or a void: the
-return, refunds, credit notes, void, replacement sale, stock movements, and audit entries form linked
-reversal and exchange trails.
+Sales, payments, invoices, refunds, credit notes, void and exchange documents, stock transfers, and
+stock movements are intentionally append-only. Purchase documents are also append-only apart from
+their explicit status and received/returned counters. Completed sales are never edited by a return or
+a void: the return, refunds, credit notes, void, replacement sale, stock movements, and audit entries
+form linked reversal and exchange trails.
