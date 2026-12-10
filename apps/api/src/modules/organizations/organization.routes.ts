@@ -26,6 +26,7 @@ import { posRouter } from '../sales/pos.routes.js';
 import { saleReturnRouter } from '../sales/sale-return.routes.js';
 import { saleRouter } from '../sales/sale.routes.js';
 import { taxSettingRouter } from '../sales/tax-setting.routes.js';
+import { reportRouter } from '../reports/report.routes.js';
 import { supplierRouter } from '../suppliers/supplier.routes.js';
 import * as organizationService from './organization.service.js';
 
@@ -93,6 +94,7 @@ organizationRouter.use('/:orgId/purchase-invoices', supplierInvoiceRouter);
 organizationRouter.use('/:orgId/purchase-returns', purchaseReturnRouter);
 organizationRouter.use('/:orgId/sales', saleRouter);
 organizationRouter.use('/:orgId/returns', saleReturnRouter);
+organizationRouter.use('/:orgId/reports', reportRouter);
 organizationRouter.use('/:orgId/pos', posRouter);
 
 organizationRouter.get(

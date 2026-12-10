@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS = {
   SALE_RETURN_REJECTED: 'sale.return_rejected',
   SALE_VOIDED: 'sale.voided',
   SALE_EXCHANGED: 'sale.exchanged',
+  REPORT_DAY_CLOSED: 'report.day_closed',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

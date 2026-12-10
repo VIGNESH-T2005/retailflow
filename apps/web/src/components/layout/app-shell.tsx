@@ -1,6 +1,7 @@
 import {
   Activity,
   CalendarDays,
+  ChartNoAxesCombined,
   ChevronRight,
   Clock3,
   LayoutDashboard,
@@ -55,6 +56,12 @@ const navigationGroups: NavigationGroup[] = [
       { to: '/suppliers', label: 'Suppliers', icon: Truck },
       { to: '/purchase-history', label: 'Purchase history', icon: ReceiptText },
       { to: '/returns', label: 'Returns & refunds', icon: RotateCcw, permission: 'sale:create' },
+      {
+        to: '/reports',
+        label: 'Reports & reconciliation',
+        icon: ChartNoAxesCombined,
+        permission: 'report:read',
+      },
     ],
   },
   {

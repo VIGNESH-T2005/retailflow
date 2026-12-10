@@ -7,6 +7,7 @@ import { OverviewPage } from '@/pages/overview-page';
 import { PosPage } from '@/pages/pos-page';
 import { PurchaseHistoryPage } from '@/pages/purchase-history-page';
 import { PurchasesPage } from '@/pages/purchases-page';
+import { ReportsPage } from '@/pages/reports-page';
 import { ReturnsPage } from '@/pages/returns-page';
 import { RouteErrorPage } from '@/pages/route-error-page';
 import { SettingsPage } from '@/pages/settings-page';
@@ -42,6 +43,11 @@ export const router = createBrowserRouter([
         path: 'returns',
         element: <ReturnsPage />,
         handle: { title: 'Returns & refunds' },
+      },
+      {
+        path: 'reports',
+        element: <ReportsPage />,
+        handle: { title: 'Reports & reconciliation' },
       },
       {
         path: 'suppliers',
