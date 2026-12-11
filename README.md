@@ -3,15 +3,15 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 11: physical stock counts and variance posting**.
+This repository is currently at **Phase 12: team administration and the audit trail**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
 payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
 purchase returns, sale returns, refunds, credit notes, same-day sale voids, exchanges, the business
 settings screen, the overview dashboard, the day report, tender and GST reconciliation, append-only
-day closes, CSV exports, catalog and inventory administration, the customer directory, and their
-tests are implemented.
+day closes, CSV exports, team administration, the audit activity log, catalog and inventory
+administration, the customer directory, and their tests are implemented.
 
 ## What is included
 
@@ -25,6 +25,14 @@ tests are implemented.
   rate limiting.
 - Multi-tenant organizations with branch records, fixed system roles, permission checks, and
   append-only audit logs.
+- A `/team` screen for membership administration: summary counts, name/email search, role filters,
+  an add-member dialog for existing accounts, protected inline role changes, removal confirmation,
+  and a role/permissions reference. Reading requires `member:read`; changes require `member:manage`;
+  only owners can assign or alter administrators.
+- A `/activity` screen over the tenant audit trail: newest-first paginated events, search, action,
+  outcome, and business-date filters, actor and target context, and a details dialog with metadata,
+  request ID, IP address, and user agent. The endpoint requires `audit:read`; owners and
+  administrators hold it, while managers and cashiers are denied.
 - Categories and products with normalized unique SKUs and barcodes, soft archiving, decimal prices,
   and validated tax and unit metadata.
 - Branch inventory provisioned automatically, an append-only stock ledger, transactional stock
@@ -327,6 +335,7 @@ Sessions are revoked on logout, absolute expiry, inactivity expiry, or account d
 | `GET`    | `/api/v1/orgs/:orgId/branches`            | `branch:read`       |
 | `POST`   | `/api/v1/orgs/:orgId/branches`            | `branch:manage`     |
 | `GET`    | `/api/v1/orgs/:orgId/roles`               | `role:read`         |
+| `GET`    | `/api/v1/orgs/:orgId/audit-logs`          | `audit:read`        |
 
 Organizations are created with four system roles, an owner membership, and a `MAIN` branch. Members
 must already have a RetailFlow account. Owners manage every role; administrators can manage managers
@@ -345,6 +354,16 @@ A missing, suspended, or foreign membership returns `404` so the API never revea
 organization exists. Authenticated users who lack a permission on their own organization receive
 `403`. PostgreSQL triggers additionally enforce that a membership role belongs to the same
 organization and that audit rows cannot be updated or deleted.
+
+### Audit log
+
+`GET /api/v1/orgs/:orgId/audit-logs` is a read-only, tenant-scoped view of the append-only audit
+trail. It returns newest-first `data` plus `page`/`pageSize`/`total`/`totalPages` metadata. Supported
+filters are `q` (case-insensitive action, target type, target ID, actor name, or actor email),
+`action`, `actorUserId`, `targetType`, `outcome` (`SUCCESS` or `FAILURE`), and inclusive `from`/`to`
+dates in `YYYY-MM-DD` form. Dates are interpreted as business days in the organization timezone and
+are validated so the start cannot follow the end. There is no write endpoint; audit entries are
+created inside the transactions they describe and remain immutable.
 
 ### Product catalog
 
@@ -810,8 +829,10 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 `npm test` applies committed migrations to `TEST_DATABASE_URL` (falling back to
 `retailflow_test` on `localhost:5432`) before running. The web workspace also runs fast Vitest unit
 tests for INR and date formatting, GST receipt splitting, dashboard day and total helpers, report
-business-date, variance, and total helpers, stock transfer item validation, and stock count product
-and quantity validation. Those tests need no database or browser. The integration suites verify:
+business-date, variance, and total helpers, stock transfer item validation, stock count product and
+quantity validation, team role/assignability helpers, membership filtering and initials, and audit
+action labels, categories, outcomes, and metadata formatting. Those tests need no database or
+browser. The integration suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -863,6 +884,9 @@ and quantity validation. Those tests need no database or browser. The integratio
   quantities, variance posting and zero-variance skips, stale-snapshot rejection, incomplete-count
   rejection, cancel-only-from-draft guards, list filters, tenant isolation, permission boundaries,
   and append-only database guards.
+- Audit-log ordering and pagination metadata, action/actor/outcome/search filters, business-date
+  ranges and invalid-range rejection, owner access, manager and cashier denial, and cross-tenant
+  isolation.
 
 ## Quality gates
 
@@ -877,16 +901,18 @@ malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, in
 transfers, physical stock counts, POS calculation, checkout concurrency, invoice preservation,
 purchasing, receiving, supplier invoices, purchase returns, sale returns, refund allocation,
 approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
-reconciliation, day closes, CSV exports, cross-tenant isolation, Indian formatting, GST receipt
-splits, and dashboard helpers. The workspace also builds cleanly with strict TypeScript and zero lint
-warnings.
+reconciliation, day closes, CSV exports, team administration, audit-log filtering, cross-tenant
+isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
+cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
 Not implemented yet, by design:
 
-- Invitations, email verification, password reset, MFA, and SSO.
+- Invitations, email verification, password reset, MFA, and SSO. Adding a team member still requires
+  an existing RetailFlow account.
 - Custom roles beyond the fixed system role catalog.
+- Audit-log export and configurable retention. The activity screen is read-only and paginated.
 - Branch-scoped membership assignments and per-branch authorization.
 - Product images, variants, bundles, partial transfer receipts, and cycle-count scheduling.
 - Offline checkout.
