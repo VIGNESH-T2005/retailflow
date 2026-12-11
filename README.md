@@ -3,15 +3,16 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 13: branch administration and activation controls**.
+This repository is currently at **Phase 14: branch profiles and operating hours**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
 payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
 purchase returns, sale returns, refunds, credit notes, same-day sale voids, exchanges, the business
 settings screen, the overview dashboard, the day report, tender and GST reconciliation, append-only
-day closes, CSV exports, team administration, the audit activity log, branch administration,
-catalog and inventory administration, the customer directory, and their tests are implemented.
+day closes, CSV exports, team administration, the audit activity log, branch administration, branch
+profiles and operating hours, catalog and inventory administration, the customer directory, and
+their tests are implemented.
 
 ## What is included
 
@@ -33,10 +34,11 @@ catalog and inventory administration, the customer directory, and their tests ar
   outcome, and business-date filters, actor and target context, and a details dialog with metadata,
   request ID, IP address, and user agent. The endpoint requires `audit:read`; owners and
   administrators hold it, while managers and cashiers are denied.
-- A `/branches` screen for the store directory: summary counts, name/code search, active and inactive
-  filters, branch creation, inline renaming, and guarded deactivation or reactivation. Reading
-  requires `branch:read`; changes require `branch:manage`, and the last active branch cannot be
-  deactivated. Every change is recorded in the audit trail.
+- A `/branches` screen for the store directory: summary counts, name/code/contact search, active and
+  inactive filters, branch creation, profile editing, and guarded deactivation or reactivation.
+  Profiles hold an optional address, phone, email, and operating hours, shown in the directory and
+  validated before saving. Reading requires `branch:read`; changes require `branch:manage`, and the
+  last active branch cannot be deactivated. Every change is recorded in the audit trail.
 - Categories and products with normalized unique SKUs and barcodes, soft archiving, decimal prices,
   and validated tax and unit metadata.
 - Branch inventory provisioned automatically, an append-only stock ledger, transactional stock
@@ -373,16 +375,23 @@ created inside the transactions they describe and remain immutable.
 ### Branch administration
 
 `POST /api/v1/orgs/:orgId/branches` creates a branch with a normalized, organization-unique code and
-provisions its inventory levels for every product. `PATCH /api/v1/orgs/:orgId/branches/:branchId`
-renames a branch or changes its active status; codes are permanent because transfers, counts, sales,
-and reports reference them. Branches are never deleted, so history stays intact.
+provisions its inventory levels for every product. Branches can also carry an optional address,
+phone, email, opening time, and closing time. `PATCH /api/v1/orgs/:orgId/branches/:branchId` updates
+the name, contact profile, operating hours, or active status; codes are permanent because transfers,
+counts, sales, and reports reference them. Branches are never deleted, so history stays intact.
+
+Profiles accept a 500-character address, a 6–32 character phone, a valid email, and a 24-hour
+`HH:MM` opening and closing time. Hours must be provided together, must differ, and may cross
+midnight. PostgreSQL enforces the same time format and pairing constraints. Changes are recorded as
+`branch.updated` entries with the changed field names and new values.
 
 Deactivation blocks new sales, transfers, counts, purchase orders, and report selections at the
 branch, while existing documents remain readable. The API rejects deactivating the last active
 branch and serializes concurrent deactivations, so an organization always keeps at least one usable
-branch. Renames and status changes write `branch.updated`, `branch.deactivated`, or
-`branch.reactivated` audit entries inside the same transaction. Reads require `branch:read`;
-mutations require `branch:manage`, and foreign-tenant branch IDs return `404`.
+branch. Renames, contact profile and operating-hours edits, and status changes write
+`branch.updated`, `branch.deactivated`, or `branch.reactivated` audit entries inside the same
+transaction. Reads require `branch:read`; mutations require `branch:manage`, and foreign-tenant
+branch IDs return `404`.
 
 ### Product catalog
 
@@ -909,6 +918,9 @@ metadata formatting. Those tests need no database or browser. The integration su
 - Branch renaming and activation, last-active-branch protection, serialized concurrent
   deactivations, branch audit entries, normalized create codes, permission boundaries, and
   cross-tenant isolation.
+- Branch contact profiles and operating hours: creation and clearing of optional fields, profile and
+  hours filtering, incomplete or identical hours rejection, invalid phone and email rejection,
+  audit metadata, and database hour constraints.
 
 ## Quality gates
 
@@ -923,9 +935,10 @@ malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, in
 transfers, physical stock counts, POS calculation, checkout concurrency, invoice preservation,
 purchasing, receiving, supplier invoices, purchase returns, sale returns, refund allocation,
 approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
-reconciliation, day closes, CSV exports, team administration, branch administration, audit-log
-filtering, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
-workspace also builds cleanly with strict TypeScript and zero lint warnings.
+reconciliation, day closes, CSV exports, team administration, branch administration, branch
+profiles and operating hours, audit-log filtering, cross-tenant isolation, Indian formatting, GST
+receipt splits, and dashboard helpers. The workspace also builds cleanly with strict TypeScript and
+zero lint warnings.
 
 ## Current boundaries
 
@@ -936,8 +949,7 @@ Not implemented yet, by design:
 - Custom roles beyond the fixed system role catalog.
 - Audit-log export and configurable retention. The activity screen is read-only and paginated.
 - Branch-scoped membership assignments and per-branch authorization.
-- Branch contact details, addresses, operating hours, and permanent deletion. Branches can be renamed
-  and deactivated, but not deleted.
+- Permanent branch deletion. Branches can be renamed, profiled, and deactivated, but not deleted.
 - Product images, variants, bundles, partial transfer receipts, and cycle-count scheduling.
 - Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
