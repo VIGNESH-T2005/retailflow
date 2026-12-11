@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
 import { RequireAuth } from '@/features/auth/require-auth';
+import { ActivityPage } from '@/pages/activity-page';
 import { CatalogPage } from '@/pages/catalog-page';
 import { CustomersPage } from '@/pages/customers-page';
 import { InventoryPage } from '@/pages/inventory-page';
@@ -17,6 +18,7 @@ import { SettingsPage } from '@/pages/settings-page';
 import { StockCountsPage } from '@/pages/stock-counts-page';
 import { SuppliersPage } from '@/pages/suppliers-page';
 import { SystemPage } from '@/pages/system-page';
+import { TeamPage } from '@/pages/team-page';
 import { TransfersPage } from '@/pages/transfers-page';
 
 export const router = createBrowserRouter([
@@ -98,6 +100,16 @@ export const router = createBrowserRouter([
         path: 'settings',
         element: <SettingsPage />,
         handle: { title: 'Business settings' },
+      },
+      {
+        path: 'team',
+        element: <TeamPage />,
+        handle: { title: 'Team & access' },
+      },
+      {
+        path: 'activity',
+        element: <ActivityPage />,
+        handle: { title: 'Activity log' },
       },
       {
         path: 'system',

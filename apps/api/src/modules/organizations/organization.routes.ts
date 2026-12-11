@@ -13,6 +13,7 @@ import { requirePermission } from '../../middleware/authorize.js';
 import { noStore } from '../../middleware/no-store.js';
 import { resolveTenant } from '../../middleware/tenant.js';
 import type { AuthContext, TenantContext } from '../../types/auth.js';
+import { auditLogRouter } from '../audit-logs/audit-log.routes.js';
 import { categoryRouter } from '../catalog/category.routes.js';
 import { productRouter } from '../catalog/product.routes.js';
 import { customerRouter } from '../customers/customer.routes.js';
@@ -85,6 +86,7 @@ organizationRouter.get('/', authenticate, async (request, response) => {
 
 organizationRouter.use('/:orgId', authenticate, resolveTenant);
 
+organizationRouter.use('/:orgId/audit-logs', auditLogRouter);
 organizationRouter.use('/:orgId/categories', categoryRouter);
 organizationRouter.use('/:orgId/products', productRouter);
 organizationRouter.use('/:orgId/customers', customerRouter);

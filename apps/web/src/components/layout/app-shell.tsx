@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock3,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -19,6 +20,7 @@ import {
   Settings2,
   ShoppingCart,
   Truck,
+  UserCog,
   UsersRound,
   Warehouse,
   X,
@@ -87,6 +89,18 @@ const navigationGroups: NavigationGroup[] = [
   {
     label: 'Administration',
     items: [
+      {
+        to: '/team',
+        label: 'Team & access',
+        icon: UserCog,
+        permission: 'member:read',
+      },
+      {
+        to: '/activity',
+        label: 'Activity log',
+        icon: History,
+        permission: 'audit:read',
+      },
       {
         to: '/settings',
         label: 'Business settings',
