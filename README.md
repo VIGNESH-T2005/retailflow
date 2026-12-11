@@ -3,15 +3,15 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 10: inter-branch stock transfers**.
+This repository is currently at **Phase 11: physical stock counts and variance posting**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
-inter-branch stock transfers, customers, GST settings, checkout, split payments, invoices, thermal
-receipts, suppliers, purchase orders, goods receipts, supplier invoices, purchase returns, sale
-returns, refunds, credit notes, same-day sale voids, exchanges, the business settings screen, the
-overview dashboard, the day report, tender and GST reconciliation, append-only day closes, CSV
-exports, catalog and inventory administration, the customer directory, and their tests are
-implemented.
+inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
+payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
+purchase returns, sale returns, refunds, credit notes, same-day sale voids, exchanges, the business
+settings screen, the overview dashboard, the day report, tender and GST reconciliation, append-only
+day closes, CSV exports, catalog and inventory administration, the customer directory, and their
+tests are implemented.
 
 ## What is included
 
@@ -92,6 +92,10 @@ implemented.
 - A `/transfers` screen for inter-branch stock movements: filterable history, a draft builder sourced
   from branch stock, and dispatch, receive, and cancel actions. Stock is deducted on dispatch, added
   on receipt, and never moved by drafts or cancellations.
+- A `/stock-counts` screen for physical counts: pick a branch and products to snapshot expected
+  quantities, enter counted quantities in a per-line grid, and save, post, or cancel the count.
+  Drafts and cancellations never move stock; posting writes one `STOCK_COUNT` adjustment per variance
+  line.
 - A `/customers` searchable directory with name, phone, email, GSTIN, and billing address. Create
   and edit dialogs validate against the shared customer contracts, and every role with
   `customer:read` can browse while `customer:manage` controls writes.
@@ -420,6 +424,36 @@ can still be transferred so legacy stock can be consolidated. Database triggers 
 branches, positive quantities, one line per product, legal status transitions, append-only items, and
 at most one stock-movement source document.
 
+### Stock counts
+
+| Method  | Endpoint                                           | Required permission |
+| ------- | -------------------------------------------------- | ------------------- |
+| `GET`   | `/api/v1/orgs/:orgId/stock-counts`                 | `product:read`      |
+| `POST`  | `/api/v1/orgs/:orgId/stock-counts`                 | `inventory:adjust`  |
+| `GET`   | `/api/v1/orgs/:orgId/stock-counts/:countId`        | `product:read`      |
+| `PATCH` | `/api/v1/orgs/:orgId/stock-counts/:countId/counts` | `inventory:adjust`  |
+| `POST`  | `/api/v1/orgs/:orgId/stock-counts/:countId/post`   | `inventory:adjust`  |
+| `POST`  | `/api/v1/orgs/:orgId/stock-counts/:countId/cancel` | `inventory:adjust`  |
+
+A stock count is a physical inventory session for one active branch. Creating a `DRAFT` count
+snapshots each selected product's name, SKU, unit, and current branch quantity as the expected
+quantity, so later catalog edits or stock movements never rewrite the snapshot. Creation requires an
+`Idempotency-Key`: a matching replay returns the original count with `Idempotent-Replay: true`, while
+reusing the key with a different payload returns `409 CONFLICT`. Counts number as `SC-000001` per
+organization.
+
+Counted quantities can be saved or cleared only while the count is a `DRAFT`; saving never moves
+stock. Posting requires every line to be counted and re-checks current stock against the snapshot.
+If any product moved after the count started, posting fails with `409 CONFLICT` and
+`STALE_COUNT` details instead of overwriting newer movements. A successful post locks the counted
+products in a stable order, writes one `ADJUSTMENT` / `STOCK_COUNT` movement per nonzero variance,
+and leaves zero-variance lines untouched, so the ledger always explains the difference. Cancelling
+is allowed only from `DRAFT`, and neither drafts nor cancellations move stock. `POSTED` and
+`CANCELLED` are final. The list supports `page`, `pageSize`, `status`, `branchId`, and `q` (count
+number, note, or branch). Database triggers enforce positive sequences, state/actor consistency,
+item writes only while the parent is a draft, legal status transitions, append-only items, and at
+most one stock-movement source document.
+
 ### Customers and GST settings
 
 | Method  | Endpoint                                    | Required permission   |
@@ -734,7 +768,10 @@ and stock movements, the exactly-one-source refund constraint, same-day void and
 deferred total validation, and tenant-safe composite foreign keys. The day-closes migration adds the
 `DayClose` table, an atomic `last_day_close_number` sequence on tax settings, per-organization/branch
 business-date uniqueness, cash and arithmetic checks, the stored report snapshot, and an append-only
-trigger.
+trigger. The stock-transfers migration adds transfer sequences, source and destination branch links,
+append-only transfer documents, and transfer-linked stock movements. The stock-counts migration adds
+count sequences, draft snapshots and counted quantities, legal status transitions, draft-only item
+writes, count-linked stock movements, and the extended single-source ledger constraint.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -773,8 +810,8 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 `npm test` applies committed migrations to `TEST_DATABASE_URL` (falling back to
 `retailflow_test` on `localhost:5432`) before running. The web workspace also runs fast Vitest unit
 tests for INR and date formatting, GST receipt splitting, dashboard day and total helpers, report
-business-date, variance, and total helpers, and stock transfer item validation. Those tests need no
-database or browser. The integration suites verify:
+business-date, variance, and total helpers, stock transfer item validation, and stock count product
+and quantity validation. Those tests need no database or browser. The integration suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -822,6 +859,10 @@ database or browser. The integration suites verify:
 - Inter-branch transfer drafts, idempotent replay and conflicting payloads, dispatch stock
   deduction, insufficient-stock rejection, receipt stock addition, cancel-only-from-draft guards,
   inactive branch validation, list filters, tenant isolation, and permission boundaries.
+- Stock count draft snapshots, idempotent replay and conflicting payloads, saved and cleared counted
+  quantities, variance posting and zero-variance skips, stale-snapshot rejection, incomplete-count
+  rejection, cancel-only-from-draft guards, list filters, tenant isolation, permission boundaries,
+  and append-only database guards.
 
 ## Quality gates
 
@@ -833,11 +874,12 @@ npm run verify
 
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, inter-branch stock
-transfers, POS calculation, checkout concurrency, invoice preservation, purchasing, receiving,
-supplier invoices, purchase returns, sale returns, refund allocation, approvals, credit notes, return
-concurrency, sale voids, exchanges, day reports, tender and GST reconciliation, day closes, CSV
-exports, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
-workspace also builds cleanly with strict TypeScript and zero lint warnings.
+transfers, physical stock counts, POS calculation, checkout concurrency, invoice preservation,
+purchasing, receiving, supplier invoices, purchase returns, sale returns, refund allocation,
+approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
+reconciliation, day closes, CSV exports, cross-tenant isolation, Indian formatting, GST receipt
+splits, and dashboard helpers. The workspace also builds cleanly with strict TypeScript and zero lint
+warnings.
 
 ## Current boundaries
 
@@ -846,14 +888,14 @@ Not implemented yet, by design:
 - Invitations, email verification, password reset, MFA, and SSO.
 - Custom roles beyond the fixed system role catalog.
 - Branch-scoped membership assignments and per-branch authorization.
-- Product images, variants, bundles, partial transfer receipts, and stock counts.
+- Product images, variants, bundles, partial transfer receipts, and cycle-count scheduling.
 - Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
 - Scheduled report delivery, custom report builders, and analytics beyond the day report, GST and
   tender reconciliation, CSV exports, and the overview dashboard.
 
-Sales, payments, invoices, refunds, credit notes, void and exchange documents, stock transfers, and
-stock movements are intentionally append-only. Purchase documents are also append-only apart from
-their explicit status and received/returned counters. Completed sales are never edited by a return or
-a void: the return, refunds, credit notes, void, replacement sale, stock movements, and audit entries
-form linked reversal and exchange trails.
+Sales, payments, invoices, refunds, credit notes, void and exchange documents, stock transfers, stock
+counts, and stock movements are intentionally append-only. Purchase documents are also append-only
+apart from their explicit status and received/returned counters. Completed sales are never edited by a
+return or a void: the return, refunds, credit notes, void, replacement sale, stock movements, and
+audit entries form linked reversal and exchange trails.
