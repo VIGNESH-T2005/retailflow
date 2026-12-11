@@ -170,6 +170,12 @@ enum StockTransferStatus {
   CANCELLED
 }
 
+enum StockCountStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
 model Organization {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
@@ -179,33 +185,35 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches         Branch[]
-  memberships      Membership[]
-  roles            Role[]
-  categories       Category[]
-  products         Product[]
-  inventoryLevels  InventoryLevel[]
-  stockMovements   StockMovement[]
-  customers        Customer[]
-  taxSetting       TaxSetting?
-  sales            Sale[]
-  payments         Payment[]
-  invoices         Invoice[]
-  saleReturns      SaleReturn[]
-  saleVoids        SaleVoid[]
-  saleExchanges    SaleExchange[]
-  refunds          Refund[]
-  creditNotes      CreditNote[]
-  suppliers        Supplier[]
-  purchaseOrders   PurchaseOrder[]
-  purchaseReceipts PurchaseReceipt[]
-  supplierInvoices SupplierInvoice[]
-  purchaseReturns  PurchaseReturn[]
-  purchaseSequence PurchaseSequence?
-  stockTransfers   StockTransfer[]
-  transferSequence StockTransferSequence?
-  dayCloses        DayClose[]
-  auditLogs        AuditLog[]
+  branches           Branch[]
+  memberships        Membership[]
+  roles              Role[]
+  categories         Category[]
+  products           Product[]
+  inventoryLevels    InventoryLevel[]
+  stockMovements     StockMovement[]
+  customers          Customer[]
+  taxSetting         TaxSetting?
+  sales              Sale[]
+  payments           Payment[]
+  invoices           Invoice[]
+  saleReturns        SaleReturn[]
+  saleVoids          SaleVoid[]
+  saleExchanges      SaleExchange[]
+  refunds            Refund[]
+  creditNotes        CreditNote[]
+  suppliers          Supplier[]
+  purchaseOrders     PurchaseOrder[]
+  purchaseReceipts   PurchaseReceipt[]
+  supplierInvoices   SupplierInvoice[]
+  purchaseReturns    PurchaseReturn[]
+  purchaseSequence   PurchaseSequence?
+  stockTransfers     StockTransfer[]
+  transferSequence   StockTransferSequence?
+  stockCounts        StockCount[]
+  stockCountSequence StockCountSequence?
+  dayCloses          DayClose[]
+  auditLogs          AuditLog[]
 
   @@map("organizations")
 }
@@ -231,6 +239,7 @@ model Branch {
   purchaseReturns    PurchaseReturn[]
   stockTransfersFrom StockTransfer[]   @relation("StockTransferSource")
   stockTransfersTo   StockTransfer[]   @relation("StockTransferDestination")
+  stockCounts        StockCount[]
   dayCloses          DayClose[]
 
   @@unique([organizationId, code])
@@ -284,6 +293,7 @@ model Product {
   supplierInvoiceItems SupplierInvoiceItem[]
   purchaseReturnItems  PurchaseReturnItem[]
   stockTransferItems   StockTransferItem[]
+  stockCountItems      StockCountItem[]
 
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])
@@ -324,6 +334,8 @@ model StockMovement {
   purchaseReturnId    String?                @map("purchase_return_id") @db.Uuid
   stockTransferId     String?                @map("stock_transfer_id") @db.Uuid
   stockTransferItemId String?                @map("stock_transfer_item_id") @db.Uuid
+  stockCountId        String?                @map("stock_count_id") @db.Uuid
+  stockCountItemId    String?                @map("stock_count_item_id") @db.Uuid
   type                StockMovementType
   reason              StockAdjustmentReason?
   quantityDelta       Decimal                @map("quantity_delta") @db.Decimal(14, 3)
@@ -342,6 +354,8 @@ model StockMovement {
   purchaseReturn    PurchaseReturn?    @relation(fields: [purchaseReturnId], references: [id], onDelete: Restrict)
   stockTransfer     StockTransfer?     @relation(fields: [organizationId, stockTransferId], references: [organizationId, id], onDelete: Restrict)
   stockTransferItem StockTransferItem? @relation(fields: [organizationId, stockTransferItemId], references: [organizationId, id], onDelete: Restrict)
+  stockCount        StockCount?        @relation(fields: [organizationId, stockCountId], references: [organizationId, id], onDelete: Restrict)
+  stockCountItem    StockCountItem?    @relation(fields: [organizationId, stockCountItemId], references: [organizationId, id], onDelete: Restrict)
   createdBy         User?              @relation("StockMovementActor", fields: [createdByUserId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, createdAt])
@@ -354,6 +368,8 @@ model StockMovement {
   @@index([organizationId, purchaseReturnId])
   @@index([organizationId, stockTransferId])
   @@index([organizationId, stockTransferItemId])
+  @@index([organizationId, stockCountId])
+  @@index([organizationId, stockCountItemId])
   @@map("stock_movements")
 }
 
@@ -831,8 +847,77 @@ model StockTransferItem {
 
   @@unique([organizationId, id])
   @@unique([organizationId, stockTransferId, id])
+  @@unique([organizationId, stockTransferId, productId])
   @@index([organizationId, productId])
   @@map("stock_transfer_items")
+}
+
+model StockCountSequence {
+  organizationId  String   @id @map("organization_id") @db.Uuid
+  lastCountNumber Int      @default(0) @map("last_count_number")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("stock_count_sequences")
+}
+
+model StockCount {
+  id                String           @id @default(uuid()) @db.Uuid
+  organizationId    String           @map("organization_id") @db.Uuid
+  branchId          String           @map("branch_id") @db.Uuid
+  countNumber       String           @map("count_number") @db.VarChar(32)
+  sequence          Int
+  status            StockCountStatus @default(DRAFT)
+  note              String?          @db.VarChar(500)
+  idempotencyKey    String           @map("idempotency_key") @db.VarChar(128)
+  requestHash       String           @map("request_hash") @db.Char(64)
+  createdByUserId   String           @map("created_by_user_id") @db.Uuid
+  postedByUserId    String?          @map("posted_by_user_id") @db.Uuid
+  cancelledByUserId String?          @map("cancelled_by_user_id") @db.Uuid
+  postedAt          DateTime?        @map("posted_at") @db.Timestamptz(3)
+  cancelledAt       DateTime?        @map("cancelled_at") @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch         Branch           @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  createdBy      User             @relation("StockCountCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  postedBy       User?            @relation("StockCountPoster", fields: [postedByUserId], references: [id], onDelete: Restrict)
+  cancelledBy    User?            @relation("StockCountCanceller", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
+  items          StockCountItem[]
+  stockMovements StockMovement[]
+
+  @@unique([organizationId, countNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, branchId, createdAt])
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id               String      @id @default(uuid()) @db.Uuid
+  organizationId   String      @map("organization_id") @db.Uuid
+  stockCountId     String      @map("stock_count_id") @db.Uuid
+  productId        String      @map("product_id") @db.Uuid
+  name             String      @db.VarChar(200)
+  sku              String      @db.VarChar(64)
+  unit             ProductUnit
+  expectedQuantity Decimal     @map("expected_quantity") @db.Decimal(14, 3)
+  countedQuantity  Decimal?    @map("counted_quantity") @db.Decimal(14, 3)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  stockCount     StockCount      @relation(fields: [organizationId, stockCountId], references: [organizationId, id], onDelete: Restrict)
+  product        Product         @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  stockMovements StockMovement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, stockCountId, id])
+  @@unique([organizationId, stockCountId, productId])
+  @@index([organizationId, productId])
+  @@map("stock_count_items")
 }
 
 model Supplier {
@@ -1122,6 +1207,9 @@ model User {
   stockTransfersDispatched StockTransfer[]   @relation("StockTransferDispatcher")
   stockTransfersReceived   StockTransfer[]   @relation("StockTransferReceiver")
   stockTransfersCancelled  StockTransfer[]   @relation("StockTransferCanceller")
+  stockCountsCreated       StockCount[]      @relation("StockCountCreator")
+  stockCountsPosted        StockCount[]      @relation("StockCountPoster")
+  stockCountsCancelled     StockCount[]      @relation("StockCountCanceller")
   auditLogs                AuditLog[]        @relation("AuditActor")
 
   @@map("users")

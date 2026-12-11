@@ -14,6 +14,7 @@ import { ReportsPage } from '@/pages/reports-page';
 import { ReturnsPage } from '@/pages/returns-page';
 import { RouteErrorPage } from '@/pages/route-error-page';
 import { SettingsPage } from '@/pages/settings-page';
+import { StockCountsPage } from '@/pages/stock-counts-page';
 import { SuppliersPage } from '@/pages/suppliers-page';
 import { SystemPage } from '@/pages/system-page';
 import { TransfersPage } from '@/pages/transfers-page';
@@ -57,6 +58,11 @@ export const router = createBrowserRouter([
         path: 'transfers',
         element: <TransfersPage />,
         handle: { title: 'Stock transfers' },
+      },
+      {
+        path: 'stock-counts',
+        element: <StockCountsPage />,
+        handle: { title: 'Stock counts' },
       },
       {
         path: 'customers',

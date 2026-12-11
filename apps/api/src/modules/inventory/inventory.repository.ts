@@ -167,6 +167,8 @@ export function createStockMovement(
     saleVoidId?: string | undefined;
     stockTransferId?: string | undefined;
     stockTransferItemId?: string | undefined;
+    stockCountId?: string | undefined;
+    stockCountItemId?: string | undefined;
   },
 ) {
   const data: Prisma.StockMovementUncheckedCreateInput = {
@@ -184,6 +186,8 @@ export function createStockMovement(
     ...(input.saleVoidId ? { saleVoidId: input.saleVoidId } : {}),
     ...(input.stockTransferId ? { stockTransferId: input.stockTransferId } : {}),
     ...(input.stockTransferItemId ? { stockTransferItemId: input.stockTransferItemId } : {}),
+    ...(input.stockCountId ? { stockCountId: input.stockCountId } : {}),
+    ...(input.stockCountItemId ? { stockCountItemId: input.stockCountItemId } : {}),
   };
 
   return database.stockMovement.create({

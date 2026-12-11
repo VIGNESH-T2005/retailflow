@@ -1,27 +1,4 @@
-import { createHash } from 'node:crypto';
-
-export function canonicalize(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(canonicalize);
-  }
-
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, entry]) => entry !== undefined)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, entry]) => [key, canonicalize(entry)]),
-    );
-  }
-
-  return value;
-}
-
-export function hashTransferRequest(input: unknown): string {
-  return createHash('sha256')
-    .update(JSON.stringify(canonicalize(input)))
-    .digest('hex');
-}
+export { hashIdempotentRequest as hashTransferRequest } from '../../lib/request-fingerprint.js';
 
 export function isUniqueConstraintError(error: unknown): boolean {
   return (

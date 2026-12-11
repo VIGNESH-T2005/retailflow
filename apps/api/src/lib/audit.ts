@@ -39,6 +39,10 @@ export const AUDIT_ACTIONS = {
   STOCK_TRANSFER_DISPATCHED: 'stock_transfer.dispatched',
   STOCK_TRANSFER_RECEIVED: 'stock_transfer.received',
   STOCK_TRANSFER_CANCELLED: 'stock_transfer.cancelled',
+  STOCK_COUNT_CREATED: 'stock_count.created',
+  STOCK_COUNT_COUNTS_SAVED: 'stock_count.counts_saved',
+  STOCK_COUNT_POSTED: 'stock_count.posted',
+  STOCK_COUNT_CANCELLED: 'stock_count.cancelled',
   REPORT_DAY_CLOSED: 'report.day_closed',
 } as const;
 
