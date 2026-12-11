@@ -2,6 +2,7 @@ import {
   addMemberRequestSchema,
   createBranchRequestSchema,
   createOrganizationRequestSchema,
+  updateBranchRequestSchema,
   updateMemberRoleRequestSchema,
 } from '@retailflow/contracts';
 import { Router, type Request } from 'express';
@@ -201,6 +202,25 @@ organizationRouter.post(
 
     response.setHeader('Location', `/api/v1/orgs/${tenant.organizationId}/branches`);
     response.status(201).json({ data: branch });
+  },
+);
+
+organizationRouter.patch(
+  '/:orgId/branches/:branchId',
+  requirePermission('branch:manage'),
+  async (request, response) => {
+    const auth = requireAuth(request);
+    const branchId = parseResourceId(request.params.branchId);
+    const input = updateBranchRequestSchema.parse(request.body);
+    const branch = await organizationService.updateBranch(
+      requireTenant(request),
+      auth.user.id,
+      branchId,
+      input,
+      getRequestMetadata(request),
+    );
+
+    response.status(200).json({ data: branch });
   },
 );
 

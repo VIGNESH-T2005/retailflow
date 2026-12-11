@@ -8,6 +8,7 @@ import type {
   OrganizationSummary,
   Role,
   RoleKey,
+  UpdateBranchRequest,
   UpdateMemberRoleRequest,
 } from '@retailflow/contracts';
 import { AppError } from '../../lib/app-error.js';
@@ -19,12 +20,14 @@ import { findMembershipsForUser } from '../auth/auth.repository.js';
 import { ALL_PERMISSIONS, isRoleKey } from '../rbac/rbac.js';
 import { ensureSystemRoles } from '../rbac/role-setup.js';
 import {
+  countActiveBranches,
   createBranch,
   createMembership,
   createOrganization,
   createTaxSetting,
   deleteMembership,
   findBranchByCode,
+  findBranchById,
   findMembershipById,
   findOrganizationById,
   findOrganizationBySlug,
@@ -33,6 +36,7 @@ import {
   listBranches,
   listMemberships,
   listRoles,
+  updateBranch as updateBranchRecord,
   updateMembershipRole,
   type BranchRow,
   type MembershipRow,
@@ -401,6 +405,86 @@ export async function addBranch(
 
     throw error;
   }
+}
+
+export async function updateBranch(
+  tenant: TenantContext,
+  actorUserId: string,
+  branchId: string,
+  input: UpdateBranchRequest,
+  metadata: RequestMetadata,
+): Promise<Branch> {
+  return prisma.$transaction(async (transaction) => {
+    if (input.isActive === false) {
+      await transaction.$queryRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${`${tenant.organizationId}:branches:activation`}, 0)
+        )::text AS "lock"
+      `;
+    }
+
+    const branch = await findBranchById(transaction, tenant.organizationId, branchId);
+    if (!branch) {
+      throw new AppError(404, 'NOT_FOUND', 'Branch not found.');
+    }
+
+    const nameChanged = input.name !== undefined && input.name !== branch.name;
+    const statusChanged = input.isActive !== undefined && input.isActive !== branch.isActive;
+
+    if (!nameChanged && !statusChanged) {
+      return toBranch(branch);
+    }
+
+    if (statusChanged && input.isActive === false) {
+      const otherActiveBranches = await countActiveBranches(
+        transaction,
+        tenant.organizationId,
+        branchId,
+      );
+
+      if (otherActiveBranches === 0) {
+        throw new AppError(409, 'CONFLICT', 'At least one branch must remain active.');
+      }
+    }
+
+    const changes: { name?: string; isActive?: boolean } = {};
+    if (nameChanged && input.name !== undefined) {
+      changes.name = input.name;
+    }
+    if (statusChanged && input.isActive !== undefined) {
+      changes.isActive = input.isActive;
+    }
+
+    const updated = await updateBranchRecord(transaction, tenant.organizationId, branchId, changes);
+
+    if (nameChanged) {
+      await recordAudit(transaction, {
+        action: AUDIT_ACTIONS.BRANCH_UPDATED,
+        organizationId: tenant.organizationId,
+        actorUserId,
+        targetType: 'branch',
+        targetId: branchId,
+        metadata: { previousName: branch.name, name: updated.name },
+        ...auditFields(metadata),
+      });
+    }
+
+    if (statusChanged) {
+      await recordAudit(transaction, {
+        action: updated.isActive
+          ? AUDIT_ACTIONS.BRANCH_REACTIVATED
+          : AUDIT_ACTIONS.BRANCH_DEACTIVATED,
+        organizationId: tenant.organizationId,
+        actorUserId,
+        targetType: 'branch',
+        targetId: branchId,
+        metadata: { code: updated.code },
+        ...auditFields(metadata),
+      });
+    }
+
+    return toBranch(updated);
+  });
 }
 
 export async function getRoles(tenant: TenantContext): Promise<Role[]> {

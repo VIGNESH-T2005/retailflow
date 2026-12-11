@@ -19,6 +19,7 @@ import {
   ScanBarcode,
   Settings2,
   ShoppingCart,
+  Store,
   Truck,
   UserCog,
   UsersRound,
@@ -89,6 +90,12 @@ const navigationGroups: NavigationGroup[] = [
   {
     label: 'Administration',
     items: [
+      {
+        to: '/branches',
+        label: 'Branches',
+        icon: Store,
+        permission: 'branch:read',
+      },
       {
         to: '/team',
         label: 'Team & access',

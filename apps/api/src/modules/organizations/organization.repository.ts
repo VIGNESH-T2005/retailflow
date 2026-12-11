@@ -183,6 +183,55 @@ export function listBranches(database: DatabaseClient, organizationId: string) {
   });
 }
 
+export function findBranchById(database: DatabaseClient, organizationId: string, branchId: string) {
+  return database.branch.findUnique({
+    where: { organizationId_id: { organizationId, id: branchId } },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      isActive: true,
+      createdAt: true,
+    },
+  });
+}
+
+export function updateBranch(
+  database: DatabaseClient,
+  organizationId: string,
+  branchId: string,
+  input: { name?: string | undefined; isActive?: boolean | undefined },
+) {
+  return database.branch.update({
+    where: { organizationId_id: { organizationId, id: branchId } },
+    data: {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+    },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      isActive: true,
+      createdAt: true,
+    },
+  });
+}
+
+export function countActiveBranches(
+  database: DatabaseClient,
+  organizationId: string,
+  excludingBranchId: string,
+) {
+  return database.branch.count({
+    where: {
+      organizationId,
+      isActive: true,
+      id: { not: excludingBranchId },
+    },
+  });
+}
+
 export function listRoles(database: DatabaseClient, organizationId: string) {
   return database.role.findMany({
     where: { organizationId },

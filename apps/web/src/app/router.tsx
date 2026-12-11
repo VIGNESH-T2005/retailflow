@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
 import { RequireAuth } from '@/features/auth/require-auth';
 import { ActivityPage } from '@/pages/activity-page';
+import { BranchesPage } from '@/pages/branches-page';
 import { CatalogPage } from '@/pages/catalog-page';
 import { CustomersPage } from '@/pages/customers-page';
 import { InventoryPage } from '@/pages/inventory-page';
@@ -100,6 +101,11 @@ export const router = createBrowserRouter([
         path: 'settings',
         element: <SettingsPage />,
         handle: { title: 'Business settings' },
+      },
+      {
+        path: 'branches',
+        element: <BranchesPage />,
+        handle: { title: 'Branches' },
       },
       {
         path: 'team',

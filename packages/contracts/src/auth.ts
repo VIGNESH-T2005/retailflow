@@ -99,6 +99,16 @@ export const createBranchRequestSchema = z
   })
   .strict();
 
+export const updateBranchRequestSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((value) => value.name !== undefined || value.isActive !== undefined, {
+    message: 'Provide a name or an active status to update.',
+  });
+
 export const userSchema = z.object({
   id: z.uuid(),
   email: z.email(),
@@ -198,6 +208,7 @@ export type CreateOrganizationRequest = z.infer<typeof createOrganizationRequest
 export type AddMemberRequest = z.infer<typeof addMemberRequestSchema>;
 export type UpdateMemberRoleRequest = z.infer<typeof updateMemberRoleRequestSchema>;
 export type CreateBranchRequest = z.infer<typeof createBranchRequestSchema>;
+export type UpdateBranchRequest = z.infer<typeof updateBranchRequestSchema>;
 export type User = z.infer<typeof userSchema>;
 export type OrganizationSummary = z.infer<typeof organizationSummarySchema>;
 export type Organization = z.infer<typeof organizationSchema>;

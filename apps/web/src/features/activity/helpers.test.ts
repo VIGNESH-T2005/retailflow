@@ -11,12 +11,14 @@ import {
 describe('activity helpers', () => {
   it('labels known audit actions and humanizes unknown ones', () => {
     expect(auditActionLabel('membership.added')).toBe('Team member added');
+    expect(auditActionLabel('branch.deactivated')).toBe('Branch deactivated');
     expect(auditActionLabel('stock_count.posted')).toBe('Stock count posted');
     expect(auditActionLabel('custom.event_name')).toBe('Custom event name');
   });
 
   it('categorizes actions and exposes grouped options', () => {
     expect(auditActionCategoryLabel('stock_count.posted')).toBe('Stock counts');
+    expect(auditActionCategoryLabel('branch.reactivated')).toBe('Branches');
     expect(auditActionCategoryLabel('unknown.action')).toBe('unknown');
     expect(auditActionOptions).toContainEqual({
       value: 'membership.added',
