@@ -207,9 +207,10 @@ export function createSaleItems(
 }
 
 export interface CreatePaymentData {
+  id: string;
   organizationId: string;
   saleId: string;
-  method: 'CASH' | 'UPI' | 'CARD';
+  method: 'CASH' | 'UPI' | 'CARD' | 'STORE_CREDIT';
   sequence: number;
   amount: string;
   tenderedAmount: string | null;

@@ -36,6 +36,7 @@ export const tenderLabels: Record<PaymentMethod, string> = {
   CASH: 'Cash',
   UPI: 'UPI',
   CARD: 'Card',
+  STORE_CREDIT: 'Store credit',
 };
 
 export type VarianceState = 'over' | 'short' | 'balanced';

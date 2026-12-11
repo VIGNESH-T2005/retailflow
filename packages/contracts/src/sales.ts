@@ -24,7 +24,7 @@ export const idempotencyKeySchema = z
   .max(128, 'Idempotency keys must be at most 128 characters.')
   .regex(/^[A-Za-z0-9._:-]+$/, 'Idempotency keys contain unsupported characters.');
 
-export const paymentMethodSchema = z.enum(['CASH', 'UPI', 'CARD']);
+export const paymentMethodSchema = z.enum(['CASH', 'UPI', 'CARD', 'STORE_CREDIT']);
 export const paymentStatusSchema = z.enum(['CAPTURED', 'FAILED']);
 export const saleStatusSchema = z.enum(['COMPLETED', 'VOIDED']);
 export const invoiceStatusSchema = z.enum(['ISSUED', 'VOIDED']);
@@ -78,6 +78,7 @@ export const customerSchema = z.object({
   email: z.string().nullable(),
   gstin: z.string().nullable(),
   address: z.string().nullable(),
+  creditBalance: z.string(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -198,6 +199,14 @@ export const checkoutRequestSchema = z
         });
       }
       seen.add(item.productId);
+    }
+
+    if (!value.customerId && value.payments.some((payment) => payment.method === 'STORE_CREDIT')) {
+      context.addIssue({
+        code: 'custom',
+        path: ['customerId'],
+        message: 'Select a customer before paying with store credit.',
+      });
     }
   });
 

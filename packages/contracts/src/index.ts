@@ -2,6 +2,7 @@ export * from './auth.js';
 export * from './after-sales.js';
 export * from './audit-logs.js';
 export * from './catalog.js';
+export * from './customer-credit.js';
 export * from './errors.js';
 export * from './health.js';
 export * from './inventory.js';

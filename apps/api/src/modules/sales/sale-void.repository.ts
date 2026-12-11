@@ -100,11 +100,12 @@ export function createSaleVoid(database: DatabaseClient, input: CreateSaleVoidDa
 }
 
 export interface CreateVoidRefundData {
+  id: string;
   organizationId: string;
   saleVoidId: string;
   saleId: string;
   originalPaymentId: string;
-  method: 'CASH' | 'UPI' | 'CARD';
+  method: 'CASH' | 'UPI' | 'CARD' | 'STORE_CREDIT';
   amount: string;
   reference: string | null;
   createdByUserId: string;

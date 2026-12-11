@@ -2,7 +2,7 @@ import type { Sale } from '@retailflow/contracts';
 import { CheckCircle2, Printer, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Portal } from '@/components/ui/portal';
-import { formatCurrency, formatDateTime, formatQuantity } from '@/lib/format';
+import { formatCurrency, formatDateTime, formatPaymentMethod, formatQuantity } from '@/lib/format';
 import { taxBreakdown } from './gst-breakdown';
 
 interface ReceiptDialogProps {
@@ -162,7 +162,7 @@ export function ReceiptDialog({ sale, onClose, onReturn }: ReceiptDialogProps) {
               {snapshot.payments.map((payment, index) => (
                 <div key={`${payment.method}-${index}`} className="flex justify-between gap-2">
                   <span>
-                    {payment.method}
+                    {formatPaymentMethod(payment.method)}
                     {payment.reference ? ` · ${payment.reference}` : ''}
                   </span>
                   <span>{formatCurrency(payment.amount, snapshot.currency)}</span>

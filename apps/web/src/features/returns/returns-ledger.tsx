@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { formatCurrency, formatDateTime, formatQuantity } from '@/lib/format';
+import { formatCurrency, formatDateTime, formatPaymentMethod, formatQuantity } from '@/lib/format';
 
 interface ReturnsLedgerProps {
   returns: SaleReturn[] | undefined;
@@ -117,6 +117,9 @@ export function ReturnsLedger({
                     {saleReturn.creditNote ? (
                       <Badge variant="outline">{saleReturn.creditNote.creditNoteNumber}</Badge>
                     ) : null}
+                    {saleReturn.refundDestination === 'STORE_CREDIT' ? (
+                      <Badge variant="warning">Store credit</Badge>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {saleReturn.invoiceNumber ?? 'No invoice'} ·{' '}
@@ -149,7 +152,7 @@ export function ReturnsLedger({
                       ? saleReturn.refunds
                           .map(
                             (refund) =>
-                              `${refund.method} ${formatCurrency(refund.amount, saleReturn.currency)}`,
+                              `${formatPaymentMethod(refund.method)} ${formatCurrency(refund.amount, saleReturn.currency)}`,
                           )
                           .join(' · ')
                       : saleReturn.status === 'PENDING_APPROVAL'

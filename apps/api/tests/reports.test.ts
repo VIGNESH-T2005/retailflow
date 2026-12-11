@@ -279,6 +279,12 @@ describe('day reports', () => {
       { method: 'CASH', captured: '170.5000', refunded: '52.5000', net: '118.0000' },
       { method: 'UPI', captured: '288.5000', refunded: '236.0000', net: '52.5000' },
       { method: 'CARD', captured: '0.0000', refunded: '0.0000', net: '0.0000' },
+      {
+        method: 'STORE_CREDIT',
+        captured: '0.0000',
+        refunded: '0.0000',
+        net: '0.0000',
+      },
     ]);
 
     expect(report.taxes).toEqual([
@@ -567,6 +573,12 @@ describe('day closes', () => {
       { method: 'CASH', captured: '118.0000', refunded: '0.0000', net: '118.0000' },
       { method: 'UPI', captured: '0.0000', refunded: '0.0000', net: '0.0000' },
       { method: 'CARD', captured: '0.0000', refunded: '0.0000', net: '0.0000' },
+      {
+        method: 'STORE_CREDIT',
+        captured: '0.0000',
+        refunded: '0.0000',
+        net: '0.0000',
+      },
     ]);
 
     const replay = await closeDay(

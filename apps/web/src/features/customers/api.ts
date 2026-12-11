@@ -1,8 +1,10 @@
 import {
+  customerCreditEnvelopeSchema,
   customerEnvelopeSchema,
   customersEnvelopeSchema,
   type CreateCustomerRequest,
   type Customer,
+  type CustomerCredit,
   type UpdateCustomerRequest,
 } from '@retailflow/contracts';
 import { apiRequest } from '@/lib/api-client';
@@ -49,6 +51,19 @@ export async function updateCustomer(
     schema: customerEnvelopeSchema,
     method: 'PATCH',
     body: input,
+  });
+
+  return envelope.data;
+}
+
+export async function fetchCustomerCredit(
+  organizationId: string,
+  customerId: string,
+  signal?: AbortSignal,
+): Promise<CustomerCredit> {
+  const envelope = await apiRequest(`/orgs/${organizationId}/customers/${customerId}/credit`, {
+    schema: customerCreditEnvelopeSchema,
+    ...(signal ? { signal } : {}),
   });
 
   return envelope.data;

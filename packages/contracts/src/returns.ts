@@ -15,6 +15,7 @@ const MAX_PAGE_SIZE = 100;
 
 export const saleReturnStatusSchema = z.enum(['PENDING_APPROVAL', 'COMPLETED', 'REJECTED']);
 export const returnDispositionSchema = z.enum(['RESTOCK', 'WRITE_OFF']);
+export const returnRefundDestinationSchema = z.enum(['ORIGINAL', 'STORE_CREDIT']);
 export const saleReturnReasonSchema = z.enum([
   'DAMAGED',
   'EXPIRED',
@@ -35,6 +36,7 @@ export const saleReturnItemRequestSchema = z
 export const createSaleReturnRequestSchema = z
   .object({
     reason: saleReturnReasonSchema,
+    refundDestination: returnRefundDestinationSchema.default('ORIGINAL'),
     notes: z.string().trim().max(500).optional(),
     items: z
       .array(saleReturnItemRequestSchema)
@@ -110,6 +112,7 @@ export const saleReturnSchema = z.object({
   taxTotal: z.string(),
   total: z.string(),
   reason: saleReturnReasonSchema,
+  refundDestination: returnRefundDestinationSchema,
   notes: z.string().nullable(),
   items: z.array(saleReturnItemSchema),
   refunds: z.array(saleRefundSchema),
@@ -254,6 +257,7 @@ export const creditNoteEnvelopeSchema = z.object({
 
 export type SaleReturnStatus = z.infer<typeof saleReturnStatusSchema>;
 export type ReturnDisposition = z.infer<typeof returnDispositionSchema>;
+export type ReturnRefundDestination = z.infer<typeof returnRefundDestinationSchema>;
 export type SaleReturnReason = z.infer<typeof saleReturnReasonSchema>;
 export type SaleReturnItemRequest = z.infer<typeof saleReturnItemRequestSchema>;
 export type CreateSaleReturnRequest = z.infer<typeof createSaleReturnRequestSchema>;

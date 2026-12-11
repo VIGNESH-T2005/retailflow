@@ -1,5 +1,6 @@
 import {
   type CreateSaleReturnRequest,
+  type ReturnRefundDestination,
   type SaleReturnReason,
   type SaleReturnable,
   type SaleReturnItemRequest,
@@ -52,8 +53,11 @@ export function ReturnBuilder({
 }: ReturnBuilderProps) {
   const [lines, setLines] = useState<ReturnDraftLine[]>(() => initialReturnLines(returnable.items));
   const [reason, setReason] = useState<SaleReturnReason>('DAMAGED');
+  const [refundDestination, setRefundDestination] = useState<ReturnRefundDestination>('ORIGINAL');
   const [notes, setNotes] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  const hasCustomer = Boolean(returnable.sale.customer);
 
   const selectedLines = lines.filter((line) => line.selected);
   const estimatedRefund = estimateReturnRefund(lines);
@@ -81,6 +85,7 @@ export function ReturnBuilder({
 
     onSubmit({
       reason,
+      refundDestination,
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       items,
     });
@@ -222,7 +227,7 @@ export function ReturnBuilder({
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,14rem)_minmax(0,1fr)]">
         <div className="space-y-1">
           <label
             className="block text-[0.6875rem] font-medium text-muted-foreground"
@@ -246,6 +251,33 @@ export function ReturnBuilder({
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="space-y-1">
+          <label
+            className="block text-[0.6875rem] font-medium text-muted-foreground"
+            htmlFor="return-destination"
+          >
+            Refund to
+          </label>
+          <select
+            id="return-destination"
+            className={cn(selectClassName, 'h-10 w-full')}
+            value={refundDestination}
+            disabled={submitting || !hasCustomer}
+            onChange={(event) => {
+              setRefundDestination(event.target.value as ReturnRefundDestination);
+              onDraftChange?.();
+            }}
+          >
+            <option value="ORIGINAL">Original tender</option>
+            <option value="STORE_CREDIT">Store credit</option>
+          </select>
+          {!hasCustomer ? (
+            <p className="text-[0.625rem] text-muted-foreground">
+              Attach a customer to a sale to issue store credit.
+            </p>
+          ) : null}
         </div>
 
         <div className="space-y-1">
@@ -283,8 +315,10 @@ export function ReturnBuilder({
             </span>
           )}
           <p className="mt-1">
-            {selectedLines.length} line{selectedLines.length === 1 ? '' : 's'} · refund to original
-            tender
+            {selectedLines.length} line{selectedLines.length === 1 ? '' : 's'} ·{' '}
+            {refundDestination === 'STORE_CREDIT'
+              ? 'refund to store credit'
+              : 'refund to original tender'}
           </p>
         </div>
         <div className="flex items-center gap-3">

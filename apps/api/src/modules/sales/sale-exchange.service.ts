@@ -237,6 +237,7 @@ export async function createSaleExchange(
 
         const returnInput: CreateSaleReturnRequest = {
           reason: input.reason,
+          refundDestination: 'ORIGINAL',
           ...(input.notes !== undefined ? { notes: input.notes } : {}),
           items: input.returnItems,
         };
@@ -265,6 +266,7 @@ export async function createSaleExchange(
           taxTotal: totals.taxTotal,
           total: totals.total,
           reason: input.reason,
+          refundDestination: 'ORIGINAL',
           notes: optionalText(input.notes),
           idempotencyKey,
           requestHash,
@@ -318,6 +320,7 @@ export async function createSaleExchange(
           saleReturnId,
           returnNumber,
           reason: input.reason,
+          refundDestination: 'ORIGINAL',
           notes: optionalText(input.notes),
           currency: sale.currency,
           subtotal: totals.subtotal,

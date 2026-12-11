@@ -44,10 +44,10 @@ import {
   findSalesExportRows,
 } from './report.repository.js';
 
-type PaymentMethod = 'CASH' | 'UPI' | 'CARD';
+type PaymentMethod = 'CASH' | 'UPI' | 'CARD' | 'STORE_CREDIT';
 type GstScheme = 'INTRA_STATE' | 'INTER_STATE';
 
-const PAYMENT_METHODS: readonly PaymentMethod[] = ['CASH', 'UPI', 'CARD'];
+const PAYMENT_METHODS: readonly PaymentMethod[] = ['CASH', 'UPI', 'CARD', 'STORE_CREDIT'];
 
 interface TenderTotals {
   captured: Decimal;

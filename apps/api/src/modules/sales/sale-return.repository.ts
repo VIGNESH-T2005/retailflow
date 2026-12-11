@@ -48,6 +48,7 @@ const saleReturnSelect = {
   taxTotal: true,
   total: true,
   reason: true,
+  refundDestination: true,
   notes: true,
   completedAt: true,
   rejectedAt: true,
@@ -200,6 +201,7 @@ export interface CreateSaleReturnData {
   taxTotal: string;
   total: string;
   reason: 'DAMAGED' | 'EXPIRED' | 'WRONG_ITEM' | 'CHANGED_MIND' | 'QUALITY' | 'OTHER';
+  refundDestination: 'ORIGINAL' | 'STORE_CREDIT';
   notes: string | null;
   idempotencyKey: string;
   requestHash: string;
@@ -242,11 +244,12 @@ export function createSaleReturnItems(
 }
 
 export interface CreateRefundData {
+  id: string;
   organizationId: string;
   saleReturnId: string;
   saleId: string;
   originalPaymentId: string;
-  method: 'CASH' | 'UPI' | 'CARD';
+  method: 'CASH' | 'UPI' | 'CARD' | 'STORE_CREDIT';
   amount: string;
   reference: string | null;
   createdByUserId: string;

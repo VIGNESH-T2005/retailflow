@@ -57,12 +57,14 @@ const paymentLabels: Record<PaymentMethod, string> = {
   CASH: 'Cash',
   UPI: 'UPI',
   CARD: 'Card',
+  STORE_CREDIT: 'Store credit',
 };
 
 const paymentAccents: Record<PaymentMethod, string> = {
   CASH: 'var(--primary)',
   UPI: 'var(--success)',
   CARD: 'var(--gold)',
+  STORE_CREDIT: 'var(--accent-foreground)',
 };
 
 const purchaseStatusMeta: Record<
@@ -708,17 +710,19 @@ export function OverviewPage() {
 
       return { ...day, value };
     });
-    const paymentTotals = (['CASH', 'UPI', 'CARD'] as PaymentMethod[]).map((method) => {
-      const amount = todaySales.reduce((total, sale) => {
-        const paymentAmount = sale.payments
-          .filter((payment) => payment.method === method && payment.status === 'CAPTURED')
-          .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
+    const paymentTotals = (['CASH', 'UPI', 'CARD', 'STORE_CREDIT'] as PaymentMethod[]).map(
+      (method) => {
+        const amount = todaySales.reduce((total, sale) => {
+          const paymentAmount = sale.payments
+            .filter((payment) => payment.method === method && payment.status === 'CAPTURED')
+            .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
 
-        return total.plus(paymentAmount);
-      }, new Decimal(0));
+          return total.plus(paymentAmount);
+        }, new Decimal(0));
 
-      return { method, amount };
-    });
+        return { method, amount };
+      },
+    );
     const paymentTotal = paymentTotals.reduce(
       (sum, entry) => sum.plus(entry.amount),
       new Decimal(0),

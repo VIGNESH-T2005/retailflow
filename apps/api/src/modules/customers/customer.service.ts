@@ -5,6 +5,7 @@ import { auditFields } from '../../lib/audit-fields.js';
 import { prisma } from '../../lib/prisma.js';
 import type { RequestMetadata } from '../../lib/request-metadata.js';
 import type { TenantContext } from '../../types/auth.js';
+import { getCreditBalance, getCreditBalances } from './customer-credit.service.js';
 import {
   createCustomer,
   findCustomerById,
@@ -13,7 +14,7 @@ import {
   type CustomerRow,
 } from './customer.repository.js';
 
-function toCustomer(row: CustomerRow): Customer {
+function toCustomer(row: CustomerRow, creditBalance: string): Customer {
   return {
     id: row.id,
     name: row.name,
@@ -21,6 +22,7 @@ function toCustomer(row: CustomerRow): Customer {
     email: row.email,
     gstin: row.gstin,
     address: row.address,
+    creditBalance,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -32,7 +34,13 @@ export async function getCustomers(
   limit: number,
 ): Promise<Customer[]> {
   const customers = await listCustomers(prisma, tenant.organizationId, query, limit);
-  return customers.map(toCustomer);
+  const balances = await getCreditBalances(
+    prisma,
+    tenant.organizationId,
+    customers.map((customer) => customer.id),
+  );
+
+  return customers.map((customer) => toCustomer(customer, balances.get(customer.id) ?? '0.0000'));
 }
 
 export async function getCustomer(tenant: TenantContext, customerId: string): Promise<Customer> {
@@ -41,7 +49,8 @@ export async function getCustomer(tenant: TenantContext, customerId: string): Pr
     throw new AppError(404, 'NOT_FOUND', 'Customer not found.');
   }
 
-  return toCustomer(customer);
+  const creditBalance = await getCreditBalance(prisma, tenant.organizationId, customerId);
+  return toCustomer(customer, creditBalance);
 }
 
 export async function addCustomer(
@@ -70,7 +79,7 @@ export async function addCustomer(
       ...auditFields(metadata),
     });
 
-    return toCustomer(customer);
+    return toCustomer(customer, '0.0000');
   });
 }
 
@@ -105,6 +114,7 @@ export async function editCustomer(
       ...auditFields(metadata),
     });
 
-    return toCustomer(customer);
+    const creditBalance = await getCreditBalance(transaction, tenant.organizationId, customerId);
+    return toCustomer(customer, creditBalance);
   });
 }

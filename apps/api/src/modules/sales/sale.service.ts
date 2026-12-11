@@ -24,6 +24,7 @@ import { toPaginationMeta } from '../../lib/pagination.js';
 import { prisma } from '../../lib/prisma.js';
 import type { RequestMetadata } from '../../lib/request-metadata.js';
 import type { TenantContext } from '../../types/auth.js';
+import { recordCreditMutations } from '../customers/customer-credit.service.js';
 import { findOrganizationById } from '../organizations/organization.repository.js';
 import { lockInventoryLevel } from '../inventory/inventory.repository.js';
 import {
@@ -475,20 +476,45 @@ export async function persistSale(
     }),
   );
 
-  await createPayments(
-    transaction,
-    input.normalizedPayments.map((payment, index) => ({
+  const paymentsToCreate = input.normalizedPayments.map((payment, index) => ({
+    id: randomUUID(),
+    organizationId: tenant.organizationId,
+    saleId,
+    method: payment.method,
+    sequence: index + 1,
+    amount: payment.amount,
+    tenderedAmount: payment.tenderedAmount,
+    changeAmount: payment.changeAmount,
+    reference: payment.reference,
+    createdByUserId: actorUserId,
+  }));
+
+  await createPayments(transaction, paymentsToCreate);
+
+  const storeCreditPayments = paymentsToCreate
+    .map((payment, index) => ({ payment, index }))
+    .filter(({ payment }) => payment.method === 'STORE_CREDIT');
+
+  if (storeCreditPayments.length > 0) {
+    if (!prepared.customer) {
+      throw new AppError(409, 'CONFLICT', 'Select a customer before paying with store credit.');
+    }
+
+    await recordCreditMutations(transaction, {
       organizationId: tenant.organizationId,
-      saleId,
-      method: payment.method,
-      sequence: index + 1,
-      amount: payment.amount,
-      tenderedAmount: payment.tenderedAmount,
-      changeAmount: payment.changeAmount,
-      reference: payment.reference,
+      customerId: prepared.customer.id,
+      branchId: prepared.branch.id,
       createdByUserId: actorUserId,
-    })),
-  );
+      mutations: storeCreditPayments.map(({ payment, index }) => ({
+        type: 'REDEEM',
+        amount: payment.amount,
+        saleId,
+        paymentId: payment.id,
+        note: `POS sale ${invoiceNumber}`,
+        field: `payments[${index}].amount`,
+      })),
+    });
+  }
 
   await createSaleStockMovements(
     transaction,

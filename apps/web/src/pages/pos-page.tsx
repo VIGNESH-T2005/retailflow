@@ -107,6 +107,8 @@ export function PosPage() {
       void queryClient.invalidateQueries({
         queryKey: ['pos', 'products', organization?.id],
       });
+      void queryClient.invalidateQueries({ queryKey: ['customers'] });
+      void queryClient.invalidateQueries({ queryKey: ['pos', 'customers'] });
     },
     onError: (error) => {
       setCheckoutError(errorMessage(error));
@@ -260,6 +262,20 @@ export function PosPage() {
     const summary = summarizePayments(draft.payments, calculated.total);
     if (!summary.normalized) {
       setCheckoutError(summary.error ?? 'Payments could not be validated.');
+      return;
+    }
+
+    const storeCreditUsed = draft.payments
+      .filter((payment) => payment.method === 'STORE_CREDIT')
+      .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+
+    if (storeCreditUsed > 0 && !selectedCustomer) {
+      setCheckoutError('Select a customer before paying with store credit.');
+      return;
+    }
+
+    if (selectedCustomer && storeCreditUsed > Number(selectedCustomer.creditBalance)) {
+      setCheckoutError('Store credit used exceeds the customer’s available balance.');
       return;
     }
 
@@ -494,6 +510,7 @@ export function PosPage() {
                 organization ? (
                   <CustomerPicker
                     organizationId={organization.id}
+                    currency={organization.currency}
                     selected={selectedCustomer}
                     onSelect={(customer) => {
                       setSelectedCustomer(customer);
@@ -530,6 +547,8 @@ export function PosPage() {
             total={total}
             payments={draft.payments}
             summary={paymentSummary}
+            storeCreditBalance={selectedCustomer?.creditBalance ?? '0.0000'}
+            customerSelected={Boolean(selectedCustomer)}
             onAdd={draft.addPayment}
             onUpdate={draft.updatePayment}
             onRemove={draft.removePayment}

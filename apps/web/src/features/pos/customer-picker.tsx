@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { formatCurrency } from '@/lib/format';
 import { ApiRequestError } from '@/lib/api-client';
 import { createCustomerRequest } from './api';
 import { useCustomers } from './use-pos-queries';
 
 interface CustomerPickerProps {
   organizationId: string;
+  currency: string;
   selected: Customer | null;
   onSelect: (customer: Customer | null) => void;
   disabled?: boolean;
@@ -36,6 +38,7 @@ const emptyForm: CustomerForm = {
 
 export function CustomerPicker({
   organizationId,
+  currency,
   selected,
   onSelect,
   disabled = false,
@@ -117,6 +120,11 @@ export function CustomerPicker({
             <p className="truncate text-[0.6875rem] text-muted-foreground">
               {selected.phone ?? selected.email ?? 'No contact details'}
             </p>
+            {Number(selected.creditBalance) > 0 ? (
+              <p className="text-[0.6875rem] font-medium text-success">
+                Store credit {formatCurrency(selected.creditBalance, currency)}
+              </p>
+            ) : null}
           </div>
           <Button
             type="button"
@@ -274,6 +282,11 @@ export function CustomerPicker({
                         {[customer.phone, customer.gstin].filter(Boolean).join(' · ') ||
                           'No contact details'}
                       </span>
+                      {Number(customer.creditBalance) > 0 ? (
+                        <span className="block text-[0.6875rem] font-medium text-success">
+                          Store credit {formatCurrency(customer.creditBalance, currency)}
+                        </span>
+                      ) : null}
                     </span>
                     {selected?.id === customer.id ? (
                       <Check className="size-3.5 shrink-0 text-primary" />

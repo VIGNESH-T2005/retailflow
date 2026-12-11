@@ -2,7 +2,13 @@ import type { CreditNote } from '@retailflow/contracts';
 import { FileMinus2, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Portal } from '@/components/ui/portal';
-import { formatCurrency, formatDateTime, formatQuantity, formatUnit } from '@/lib/format';
+import {
+  formatCurrency,
+  formatDateTime,
+  formatPaymentMethod,
+  formatQuantity,
+  formatUnit,
+} from '@/lib/format';
 import { taxBreakdown } from '@/features/pos/gst-breakdown';
 
 interface CreditNoteDialogProps {
@@ -157,7 +163,7 @@ export function CreditNoteDialog({ creditNote, onClose }: CreditNoteDialogProps)
                 snapshot.refunds.map((refund, index) => (
                   <div key={`${refund.method}-${index}`} className="flex justify-between gap-2">
                     <span>
-                      Refund · {refund.method}
+                      Refund · {formatPaymentMethod(refund.method)}
                       {refund.reference ? ` · ${refund.reference}` : ''}
                     </span>
                     <span>{formatCurrency(refund.amount, snapshot.currency)}</span>

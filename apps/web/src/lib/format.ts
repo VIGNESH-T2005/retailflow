@@ -1,8 +1,20 @@
+import type { PaymentMethod } from '@retailflow/contracts';
 import { ApiRequestError } from './api-client';
 
 export const APP_LOCALE = 'en-IN';
 export const APP_TIMEZONE = 'Asia/Kolkata';
 export const DEFAULT_CURRENCY = 'INR';
+
+const paymentMethodLabels: Record<PaymentMethod, string> = {
+  CASH: 'Cash',
+  UPI: 'UPI',
+  CARD: 'Card',
+  STORE_CREDIT: 'Store credit',
+};
+
+export function formatPaymentMethod(method: PaymentMethod): string {
+  return paymentMethodLabels[method];
+}
 
 export function formatUptime(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));

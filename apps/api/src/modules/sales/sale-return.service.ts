@@ -26,6 +26,7 @@ import { toPaginationMeta } from '../../lib/pagination.js';
 import { prisma } from '../../lib/prisma.js';
 import type { RequestMetadata } from '../../lib/request-metadata.js';
 import type { TenantContext } from '../../types/auth.js';
+import { recordCreditMutations } from '../customers/customer-credit.service.js';
 import { createStockMovement } from '../inventory/inventory.repository.js';
 import { hasPermission } from '../rbac/rbac.js';
 import {
@@ -213,6 +214,7 @@ function toSaleReturn(row: SaleReturnRow): SaleReturn {
     taxTotal: formatMoney(row.taxTotal),
     total: formatMoney(row.total),
     reason: row.reason,
+    refundDestination: row.refundDestination,
     notes: row.notes,
     items: row.items.map((item) => ({
       id: item.id,
@@ -508,6 +510,7 @@ export async function planRefunds(
   organizationId: string,
   saleId: string,
   refundTotal: string,
+  refundDestination: 'ORIGINAL' | 'STORE_CREDIT' = 'ORIGINAL',
 ): Promise<
   Array<{
     originalPaymentId: string;
@@ -539,7 +542,10 @@ export async function planRefunds(
 
     return allocations.map((allocation) => ({
       originalPaymentId: allocation.originalPaymentId,
-      method: allocation.method,
+      method:
+        refundDestination === 'STORE_CREDIT' || allocation.method === 'STORE_CREDIT'
+          ? 'STORE_CREDIT'
+          : allocation.method,
       amount: allocation.amount,
       reference: references.get(allocation.originalPaymentId) ?? null,
     }));
@@ -565,6 +571,7 @@ export async function finalizeApprovedReturn(
     saleReturnId: string;
     returnNumber: string;
     reason: SaleReturnRow['reason'];
+    refundDestination: 'ORIGINAL' | 'STORE_CREDIT';
     notes: string | null;
     currency: string;
     subtotal: string;
@@ -584,22 +591,63 @@ export async function finalizeApprovedReturn(
     throw new AppError(409, 'CONFLICT', 'The sale does not have an issued invoice.');
   }
 
-  const refundPlan = await planRefunds(transaction, tenant.organizationId, sale.id, input.total);
-
-  if (refundPlan.length > 0) {
-    await createRefunds(
-      transaction,
-      refundPlan.map((refund) => ({
-        organizationId: tenant.organizationId,
-        saleReturnId: input.saleReturnId,
-        saleId: sale.id,
-        originalPaymentId: refund.originalPaymentId,
-        method: refund.method,
-        amount: refund.amount,
-        reference: refund.reference,
-        createdByUserId: actorUserId,
-      })),
+  if (input.refundDestination === 'STORE_CREDIT' && !sale.customer) {
+    throw new AppError(
+      409,
+      'CONFLICT',
+      'Store credit can only be issued for a sale with a customer.',
     );
+  }
+
+  const refundPlan = await planRefunds(
+    transaction,
+    tenant.organizationId,
+    sale.id,
+    input.total,
+    input.refundDestination,
+  );
+
+  const refundRows = refundPlan.map((refund) => ({
+    id: randomUUID(),
+    organizationId: tenant.organizationId,
+    saleReturnId: input.saleReturnId,
+    saleId: sale.id,
+    originalPaymentId: refund.originalPaymentId,
+    method: refund.method,
+    amount: refund.amount,
+    reference: refund.reference,
+    createdByUserId: actorUserId,
+  }));
+
+  if (refundRows.length > 0) {
+    await createRefunds(transaction, refundRows);
+  }
+
+  const storeCreditRefunds = refundRows.filter((refund) => refund.method === 'STORE_CREDIT');
+  if (storeCreditRefunds.length > 0) {
+    if (!sale.customer) {
+      throw new AppError(
+        409,
+        'CONFLICT',
+        'Store credit can only be issued for a sale with a customer.',
+      );
+    }
+
+    await recordCreditMutations(transaction, {
+      organizationId: tenant.organizationId,
+      customerId: sale.customer.id,
+      branchId: sale.branch.id,
+      createdByUserId: actorUserId,
+      mutations: storeCreditRefunds.map((refund) => ({
+        type: 'ISSUE',
+        amount: refund.amount,
+        saleId: sale.id,
+        saleReturnId: input.saleReturnId,
+        refundId: refund.id,
+        note: `Return ${input.returnNumber}`,
+        field: 'refundDestination',
+      })),
+    });
   }
 
   const creditNoteAllocation = await allocateCreditNoteNumber(transaction, tenant.organizationId);
@@ -891,6 +939,13 @@ export async function createSaleReturn(
         if (!sale) {
           throw new AppError(404, 'NOT_FOUND', 'Sale not found.');
         }
+        if (input.refundDestination === 'STORE_CREDIT' && !sale.customer) {
+          throw new AppError(
+            409,
+            'CONFLICT',
+            'Store credit can only be issued for a sale with a customer.',
+          );
+        }
 
         const completedItems = await findCompletedReturnItemsForSale(
           transaction,
@@ -918,6 +973,7 @@ export async function createSaleReturn(
           taxTotal: totals.taxTotal,
           total: totals.total,
           reason: input.reason,
+          refundDestination: input.refundDestination,
           notes: optionalText(input.notes),
           idempotencyKey,
           requestHash,
@@ -972,6 +1028,7 @@ export async function createSaleReturn(
             saleReturnId,
             returnNumber,
             reason: input.reason,
+            refundDestination: input.refundDestination,
             notes: optionalText(input.notes),
             currency: sale.currency,
             subtotal: totals.subtotal,
@@ -1147,6 +1204,7 @@ export async function approveSaleReturn(
           saleReturnId,
           returnNumber: saleReturn.returnNumber,
           reason: saleReturn.reason,
+          refundDestination: saleReturn.refundDestination,
           notes: saleReturn.notes,
           currency: saleReturn.currency,
           subtotal: formatMoney(saleReturn.subtotal),

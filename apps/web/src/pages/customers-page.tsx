@@ -1,5 +1,7 @@
 import type { Customer, CreateCustomerRequest, UpdateCustomerRequest } from '@retailflow/contracts';
 import {
+  Coins,
+  History,
   LoaderCircle,
   Mail,
   MapPin,
@@ -30,10 +32,12 @@ import {
 } from '@/features/customers/helpers';
 import {
   useCreateCustomer,
+  useCustomerCredit,
   useCustomerDirectory,
   useUpdateCustomer,
 } from '@/features/customers/use-customer-queries';
-import { formatDateTime, getErrorMessage } from '@/lib/format';
+import { formatCurrency, formatDateTime, getErrorMessage } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 function initialCustomerForm(customer: Customer | undefined): CustomerFormValues {
   if (!customer) {
@@ -260,6 +264,144 @@ function CustomerFormModal({
   );
 }
 
+function CustomerCreditModal({
+  organizationId,
+  customer,
+  currency,
+  timeZone,
+  onClose,
+}: {
+  organizationId: string;
+  customer: Customer;
+  currency: string;
+  timeZone: string;
+  onClose: () => void;
+}) {
+  const credit = useCustomerCredit(organizationId, customer.id);
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Store credit · ${customer.name}`}
+      description="Every credit issue, redemption, and void restoration is kept in an append-only ledger."
+      size="lg"
+      footer={
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      {credit.isPending ? (
+        <div className="space-y-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="h-12 w-full" />
+          ))}
+        </div>
+      ) : credit.isError ? (
+        <p className="rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
+          {getErrorMessage(credit.error)}
+        </p>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between rounded-xl border border-gold/30 bg-gold/10 px-4 py-3">
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <Coins className="size-4 text-warning" aria-hidden="true" />
+              Available balance
+            </span>
+            <span className="font-display text-xl font-semibold tabular-nums">
+              {formatCurrency(credit.data.balance, currency)}
+            </span>
+          </div>
+
+          {credit.data.entries.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center">
+              <p className="text-sm font-medium">No store credit activity yet</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Issue store credit from a return or redeem it at the register.
+              </p>
+            </div>
+          ) : (
+            <div
+              className="overflow-x-auto"
+              role="region"
+              aria-label={`Store credit ledger for ${customer.name}`}
+              tabIndex={0}
+            >
+              <table className="w-full min-w-[40rem] text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-[0.625rem] font-bold tracking-[0.1em] text-muted-foreground uppercase">
+                    <th scope="col" className="px-2 py-2 font-bold">
+                      Date
+                    </th>
+                    <th scope="col" className="px-2 py-2 font-bold">
+                      Activity
+                    </th>
+                    <th scope="col" className="px-2 py-2 font-bold">
+                      Branch
+                    </th>
+                    <th scope="col" className="px-2 py-2 text-right font-bold">
+                      Amount
+                    </th>
+                    <th scope="col" className="px-2 py-2 text-right font-bold">
+                      Balance
+                    </th>
+                    <th scope="col" className="px-2 py-2 font-bold">
+                      Note
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {credit.data.entries.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="px-2 py-2.5 text-xs whitespace-nowrap text-muted-foreground">
+                        {formatDateTime(entry.createdAt, timeZone)}
+                      </td>
+                      <td className="px-2 py-2.5">
+                        <Badge
+                          variant={
+                            entry.type === 'ISSUE'
+                              ? 'success'
+                              : entry.type === 'REDEEM'
+                                ? 'warning'
+                                : 'outline'
+                          }
+                        >
+                          {entry.type === 'ISSUE'
+                            ? 'Issued'
+                            : entry.type === 'REDEEM'
+                              ? 'Redeemed'
+                              : 'Restored'}
+                        </Badge>
+                      </td>
+                      <td className="px-2 py-2.5 text-xs">{entry.branch.name}</td>
+                      <td
+                        className={cn(
+                          'px-2 py-2.5 text-right font-mono text-xs font-medium tabular-nums',
+                          entry.type === 'REDEEM' ? 'text-warning' : 'text-success',
+                        )}
+                      >
+                        {entry.type === 'REDEEM' ? '−' : '+'}
+                        {formatCurrency(entry.amount, currency)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums">
+                        {formatCurrency(entry.balanceAfter, currency)}
+                      </td>
+                      <td className="px-2 py-2.5 text-xs text-muted-foreground">
+                        {entry.note ?? '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export function CustomersPage() {
   const session = useSession();
   const organization = session.data?.organizations[0];
@@ -273,6 +415,8 @@ export function CustomersPage() {
   const [formTarget, setFormTarget] = useState<
     { mode: 'create' } | { mode: 'edit'; customer: Customer } | null
   >(null);
+  const [creditTarget, setCreditTarget] = useState<Customer | null>(null);
+  const currency = organization?.currency ?? 'INR';
 
   const customersQuery = useCustomerDirectory(canRead ? organizationId : undefined, deferredQuery);
   const customers = customersQuery.data ?? [];
@@ -436,6 +580,9 @@ export function CustomersPage() {
                   <th scope="col" className="px-4 py-2.5 font-bold">
                     GSTIN
                   </th>
+                  <th scope="col" className="px-4 py-2.5 text-right font-bold">
+                    Store credit
+                  </th>
                   <th scope="col" className="px-4 py-2.5 font-bold">
                     Billing address
                   </th>
@@ -497,6 +644,30 @@ export function CustomersPage() {
                         <span className="text-xs text-muted-foreground">Not registered</span>
                       )}
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex flex-col items-end gap-1">
+                        <span
+                          className={cn(
+                            'font-mono text-xs font-medium tabular-nums',
+                            Number(customer.creditBalance) > 0
+                              ? 'text-success'
+                              : 'text-muted-foreground',
+                          )}
+                        >
+                          {formatCurrency(customer.creditBalance, currency)}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-1.5 text-[0.6875rem]"
+                          onClick={() => setCreditTarget(customer)}
+                        >
+                          <History aria-hidden="true" />
+                          History
+                        </Button>
+                      </div>
+                    </td>
                     <td className="max-w-64 px-4 py-3 text-xs text-muted-foreground">
                       {customer.address ? (
                         <span className="flex items-start gap-1.5">
@@ -533,6 +704,16 @@ export function CustomersPage() {
           </div>
         </Card>
       )}
+
+      {creditTarget ? (
+        <CustomerCreditModal
+          organizationId={organizationId ?? ''}
+          customer={creditTarget}
+          currency={currency}
+          timeZone={timeZone}
+          onClose={() => setCreditTarget(null)}
+        />
+      ) : null}
 
       {formTarget ? (
         <CustomerFormModal

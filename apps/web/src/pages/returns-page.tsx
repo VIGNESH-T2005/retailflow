@@ -113,7 +113,11 @@ export function ReturnsPage() {
       setActionError(null);
       setNotice(
         saleReturn.status === 'COMPLETED'
-          ? `Return ${saleReturn.returnNumber} completed. ${formatCurrency(saleReturn.total, saleReturn.currency)} refunded to the original tender.`
+          ? `Return ${saleReturn.returnNumber} completed. ${formatCurrency(saleReturn.total, saleReturn.currency)} ${
+              saleReturn.refundDestination === 'STORE_CREDIT'
+                ? 'issued as store credit.'
+                : 'refunded to the original tender.'
+            }`
           : `Return ${saleReturn.returnNumber} recorded and waiting for manager approval.`,
       );
 
@@ -438,8 +442,8 @@ export function ReturnsPage() {
         </div>
 
         <div className="rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-[0.6875rem] leading-5 text-warning sm:ml-auto">
-          Refunds always follow the original payment split. Restocked lines increase branch stock;
-          write-offs do not.
+          Refunds follow the original payment split unless store credit is chosen. Restocked lines
+          increase branch stock; write-offs do not.
         </div>
       </div>
 

@@ -12,6 +12,7 @@ import { auditFields } from '../../lib/audit-fields.js';
 import { prisma } from '../../lib/prisma.js';
 import type { RequestMetadata } from '../../lib/request-metadata.js';
 import type { TenantContext } from '../../types/auth.js';
+import { recordCreditMutations } from '../customers/customer-credit.service.js';
 import { createStockMovement } from '../inventory/inventory.repository.js';
 import { findOrganizationById } from '../organizations/organization.repository.js';
 import { findBlockingReturnForSale, lockSaleRow } from './sale-return.repository.js';
@@ -285,19 +286,46 @@ export async function voidSale(
         });
 
         if (refundPlan.length > 0) {
-          await createVoidRefunds(
-            transaction,
-            refundPlan.map((refund) => ({
-              organizationId: tenant.organizationId,
-              saleVoidId,
-              saleId,
-              originalPaymentId: refund.originalPaymentId,
-              method: refund.method,
-              amount: refund.amount,
-              reference: refund.reference,
-              createdByUserId: actorUserId,
-            })),
+          const refundRows = refundPlan.map((refund) => ({
+            id: randomUUID(),
+            organizationId: tenant.organizationId,
+            saleVoidId,
+            saleId,
+            originalPaymentId: refund.originalPaymentId,
+            method: refund.method,
+            amount: refund.amount,
+            reference: refund.reference,
+            createdByUserId: actorUserId,
+          }));
+          await createVoidRefunds(transaction, refundRows);
+
+          const storeCreditRefunds = refundRows.filter(
+            (refund) => refund.method === 'STORE_CREDIT',
           );
+          if (storeCreditRefunds.length > 0) {
+            if (!sale.customer) {
+              throw new AppError(
+                409,
+                'CONFLICT',
+                'Store credit can only be restored for a sale with a customer.',
+              );
+            }
+
+            await recordCreditMutations(transaction, {
+              organizationId: tenant.organizationId,
+              customerId: sale.customer.id,
+              branchId: sale.branch.id,
+              createdByUserId: actorUserId,
+              mutations: storeCreditRefunds.map((refund) => ({
+                type: 'RESTORE',
+                amount: refund.amount,
+                saleId,
+                paymentId: refund.originalPaymentId,
+                refundId: refund.id,
+                note: `Sale void ${voidNumber}`,
+              })),
+            });
+          }
         }
 
         for (const item of sale.items) {

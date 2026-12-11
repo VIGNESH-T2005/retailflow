@@ -73,6 +73,7 @@ interface SeedCustomer {
   email: string;
   gstin?: string;
   address: string;
+  openingCredit?: string;
 }
 
 interface SeedSupplier {
@@ -143,6 +144,7 @@ const organizations: SeedOrganization[] = [
         phone: '+91 44 4000 1002',
         email: 'meenakshi.sundaram@example.test',
         address: '12 Venkatnarayana Road, T. Nagar, Chennai, Tamil Nadu 600017',
+        openingCredit: '250.0000',
       },
     ],
     suppliers: [
@@ -355,6 +357,7 @@ const organizations: SeedOrganization[] = [
         phone: '+91 422 4000 1002',
         email: 'ananya.krishnan@example.test',
         address: '45 D.B. Road, R.S. Puram, Coimbatore, Tamil Nadu 641002',
+        openingCredit: '300.0000',
       },
     ],
     suppliers: [
@@ -594,6 +597,7 @@ async function seed(): Promise<void> {
     });
 
     let customerCount = 0;
+    const customerIdsByEmail = new Map<string, string>();
 
     for (const customer of organization.customers) {
       const existingCustomer = await prisma.customer.findFirst({
@@ -604,32 +608,68 @@ async function seed(): Promise<void> {
         select: { id: true },
       });
 
-      if (existingCustomer) {
-        await prisma.customer.update({
-          where: { id: existingCustomer.id },
-          data: {
-            name: customer.name,
-            phone: customer.phone,
-            gstin: customer.gstin ?? null,
-            address: customer.address,
-          },
-          select: { id: true },
-        });
-      } else {
-        await prisma.customer.create({
-          data: {
-            organizationId: createdOrganization.id,
-            name: customer.name,
-            phone: customer.phone,
-            email: customer.email,
-            gstin: customer.gstin ?? null,
-            address: customer.address,
-          },
-          select: { id: true },
-        });
+      const savedCustomer = existingCustomer
+        ? await prisma.customer.update({
+            where: { id: existingCustomer.id },
+            data: {
+              name: customer.name,
+              phone: customer.phone,
+              gstin: customer.gstin ?? null,
+              address: customer.address,
+            },
+            select: { id: true },
+          })
+        : await prisma.customer.create({
+            data: {
+              organizationId: createdOrganization.id,
+              name: customer.name,
+              phone: customer.phone,
+              email: customer.email,
+              gstin: customer.gstin ?? null,
+              address: customer.address,
+            },
+            select: { id: true },
+          });
+
+      customerIdsByEmail.set(customer.email, savedCustomer.id);
+      customerCount += 1;
+    }
+
+    for (const customer of organization.customers) {
+      if (!customer.openingCredit) {
+        continue;
       }
 
-      customerCount += 1;
+      const customerId = customerIdsByEmail.get(customer.email);
+      if (!customerId) {
+        throw new Error(`Customer ${customer.email} was not seeded.`);
+      }
+
+      const existingCredit = await prisma.customerCreditEntry.findFirst({
+        where: {
+          organizationId: createdOrganization.id,
+          customerId,
+        },
+        select: { id: true },
+      });
+
+      if (existingCredit) {
+        continue;
+      }
+
+      await prisma.customerCreditEntry.create({
+        data: {
+          organizationId: createdOrganization.id,
+          customerId,
+          branchId: mainBranchId,
+          type: 'ISSUE',
+          amount: customer.openingCredit,
+          balanceAfter: customer.openingCredit,
+          note: 'Opening store credit',
+          createdByUserId: ownerUserId,
+        },
+        select: { id: true },
+      });
     }
 
     let productCount = 0;

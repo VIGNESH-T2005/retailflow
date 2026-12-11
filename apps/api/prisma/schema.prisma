@@ -90,6 +90,7 @@ enum PaymentMethod {
   CASH
   UPI
   CARD
+  STORE_CREDIT
 }
 
 enum PaymentStatus {
@@ -120,6 +121,17 @@ enum SaleReturnReason {
 enum ReturnDisposition {
   RESTOCK
   WRITE_OFF
+}
+
+enum ReturnRefundDestination {
+  ORIGINAL
+  STORE_CREDIT
+}
+
+enum CustomerCreditEntryType {
+  ISSUE
+  REDEEM
+  RESTORE
 }
 
 enum CreditNoteStatus {
@@ -185,35 +197,36 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches           Branch[]
-  memberships        Membership[]
-  roles              Role[]
-  categories         Category[]
-  products           Product[]
-  inventoryLevels    InventoryLevel[]
-  stockMovements     StockMovement[]
-  customers          Customer[]
-  taxSetting         TaxSetting?
-  sales              Sale[]
-  payments           Payment[]
-  invoices           Invoice[]
-  saleReturns        SaleReturn[]
-  saleVoids          SaleVoid[]
-  saleExchanges      SaleExchange[]
-  refunds            Refund[]
-  creditNotes        CreditNote[]
-  suppliers          Supplier[]
-  purchaseOrders     PurchaseOrder[]
-  purchaseReceipts   PurchaseReceipt[]
-  supplierInvoices   SupplierInvoice[]
-  purchaseReturns    PurchaseReturn[]
-  purchaseSequence   PurchaseSequence?
-  stockTransfers     StockTransfer[]
-  transferSequence   StockTransferSequence?
-  stockCounts        StockCount[]
-  stockCountSequence StockCountSequence?
-  dayCloses          DayClose[]
-  auditLogs          AuditLog[]
+  branches              Branch[]
+  memberships           Membership[]
+  roles                 Role[]
+  categories            Category[]
+  products              Product[]
+  inventoryLevels       InventoryLevel[]
+  stockMovements        StockMovement[]
+  customers             Customer[]
+  taxSetting            TaxSetting?
+  sales                 Sale[]
+  payments              Payment[]
+  invoices              Invoice[]
+  saleReturns           SaleReturn[]
+  saleVoids             SaleVoid[]
+  saleExchanges         SaleExchange[]
+  refunds               Refund[]
+  creditNotes           CreditNote[]
+  suppliers             Supplier[]
+  purchaseOrders        PurchaseOrder[]
+  purchaseReceipts      PurchaseReceipt[]
+  supplierInvoices      SupplierInvoice[]
+  purchaseReturns       PurchaseReturn[]
+  purchaseSequence      PurchaseSequence?
+  stockTransfers        StockTransfer[]
+  transferSequence      StockTransferSequence?
+  stockCounts           StockCount[]
+  stockCountSequence    StockCountSequence?
+  dayCloses             DayClose[]
+  customerCreditEntries CustomerCreditEntry[]
+  auditLogs             AuditLog[]
 
   @@map("organizations")
 }
@@ -234,18 +247,19 @@ model Branch {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  inventoryLevels    InventoryLevel[]
-  stockMovements     StockMovement[]
-  sales              Sale[]
-  saleReturns        SaleReturn[]
-  saleVoids          SaleVoid[]
-  purchaseOrders     PurchaseOrder[]
-  purchaseReceipts   PurchaseReceipt[]
-  purchaseReturns    PurchaseReturn[]
-  stockTransfersFrom StockTransfer[]   @relation("StockTransferSource")
-  stockTransfersTo   StockTransfer[]   @relation("StockTransferDestination")
-  stockCounts        StockCount[]
-  dayCloses          DayClose[]
+  inventoryLevels       InventoryLevel[]
+  stockMovements        StockMovement[]
+  sales                 Sale[]
+  saleReturns           SaleReturn[]
+  saleVoids             SaleVoid[]
+  purchaseOrders        PurchaseOrder[]
+  purchaseReceipts      PurchaseReceipt[]
+  purchaseReturns       PurchaseReturn[]
+  stockTransfersFrom    StockTransfer[]       @relation("StockTransferSource")
+  stockTransfersTo      StockTransfer[]       @relation("StockTransferDestination")
+  stockCounts           StockCount[]
+  dayCloses             DayClose[]
+  customerCreditEntries CustomerCreditEntry[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -389,8 +403,9 @@ model Customer {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  sales        Sale[]
+  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sales         Sale[]
+  creditEntries CustomerCreditEntry[]
 
   @@unique([organizationId, id])
   @@index([organizationId, name])
@@ -445,10 +460,10 @@ model Sale {
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  branch         Branch          @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
-  customer       Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  createdBy      User            @relation("SaleCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch         Branch                @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  customer       Customer?             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy      User                  @relation("SaleCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   items          SaleItem[]
   payments       Payment[]
   invoice        Invoice?
@@ -457,8 +472,9 @@ model Sale {
   refunds        Refund[]
   creditNotes    CreditNote[]
   void           SaleVoid?
-  exchangesOut   SaleExchange[]  @relation("SaleExchangeOriginal")
-  exchangesIn    SaleExchange[]  @relation("SaleExchangeReplacement")
+  exchangesOut   SaleExchange[]        @relation("SaleExchangeOriginal")
+  exchangesIn    SaleExchange[]        @relation("SaleExchangeReplacement")
+  creditEntries  CustomerCreditEntry[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, idempotencyKey])
@@ -513,10 +529,11 @@ model Payment {
   createdByUserId String        @map("created_by_user_id") @db.Uuid
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  sale         Sale         @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
-  createdBy    User         @relation("PaymentCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  refunds      Refund[]
+  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sale          Sale                  @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
+  createdBy     User                  @relation("PaymentCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  refunds       Refund[]
+  creditEntries CustomerCreditEntry[]
 
   @@unique([saleId, sequence])
   @@index([organizationId, saleId])
@@ -546,42 +563,44 @@ model Invoice {
 }
 
 model SaleReturn {
-  id                     String           @id @default(uuid()) @db.Uuid
-  organizationId         String           @map("organization_id") @db.Uuid
-  saleId                 String           @map("sale_id") @db.Uuid
-  branchId               String           @map("branch_id") @db.Uuid
-  returnNumber           String           @map("return_number") @db.VarChar(32)
+  id                     String                  @id @default(uuid()) @db.Uuid
+  organizationId         String                  @map("organization_id") @db.Uuid
+  saleId                 String                  @map("sale_id") @db.Uuid
+  branchId               String                  @map("branch_id") @db.Uuid
+  returnNumber           String                  @map("return_number") @db.VarChar(32)
   sequence               Int
-  status                 SaleReturnStatus @default(PENDING_APPROVAL)
-  currency               String           @db.Char(3)
-  subtotal               Decimal          @db.Decimal(14, 4)
-  discountTotal          Decimal          @map("discount_total") @db.Decimal(14, 4)
-  taxTotal               Decimal          @map("tax_total") @db.Decimal(14, 4)
-  total                  Decimal          @db.Decimal(14, 4)
+  status                 SaleReturnStatus        @default(PENDING_APPROVAL)
+  currency               String                  @db.Char(3)
+  subtotal               Decimal                 @db.Decimal(14, 4)
+  discountTotal          Decimal                 @map("discount_total") @db.Decimal(14, 4)
+  taxTotal               Decimal                 @map("tax_total") @db.Decimal(14, 4)
+  total                  Decimal                 @db.Decimal(14, 4)
   reason                 SaleReturnReason
-  notes                  String?          @db.VarChar(500)
-  idempotencyKey         String           @map("idempotency_key") @db.VarChar(128)
-  requestHash            String           @map("request_hash") @db.Char(64)
-  decisionIdempotencyKey String?          @map("decision_idempotency_key") @db.VarChar(128)
-  decisionRequestHash    String?          @map("decision_request_hash") @db.Char(64)
-  requestedByUserId      String           @map("requested_by_user_id") @db.Uuid
-  decidedByUserId        String?          @map("decided_by_user_id") @db.Uuid
-  completedAt            DateTime?        @map("completed_at") @db.Timestamptz(3)
-  rejectedAt             DateTime?        @map("rejected_at") @db.Timestamptz(3)
-  rejectionReason        String?          @map("rejection_reason") @db.VarChar(500)
-  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  notes                  String?                 @db.VarChar(500)
+  idempotencyKey         String                  @map("idempotency_key") @db.VarChar(128)
+  requestHash            String                  @map("request_hash") @db.Char(64)
+  decisionIdempotencyKey String?                 @map("decision_idempotency_key") @db.VarChar(128)
+  decisionRequestHash    String?                 @map("decision_request_hash") @db.Char(64)
+  refundDestination      ReturnRefundDestination @default(ORIGINAL) @map("refund_destination")
+  requestedByUserId      String                  @map("requested_by_user_id") @db.Uuid
+  decidedByUserId        String?                 @map("decided_by_user_id") @db.Uuid
+  completedAt            DateTime?               @map("completed_at") @db.Timestamptz(3)
+  rejectedAt             DateTime?               @map("rejected_at") @db.Timestamptz(3)
+  rejectionReason        String?                 @map("rejection_reason") @db.VarChar(500)
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  sale           Sale             @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
-  branch         Branch           @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
-  requestedBy    User             @relation("SaleReturnRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
-  decidedBy      User?            @relation("SaleReturnDecider", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sale           Sale                  @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
+  branch         Branch                @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  requestedBy    User                  @relation("SaleReturnRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  decidedBy      User?                 @relation("SaleReturnDecider", fields: [decidedByUserId], references: [id], onDelete: Restrict)
   items          SaleReturnItem[]
   refunds        Refund[]
   creditNote     CreditNote?
   stockMovements StockMovement[]
   exchange       SaleExchange?
+  creditEntries  CustomerCreditEntry[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, returnNumber])
@@ -638,18 +657,52 @@ model Refund {
   createdByUserId   String        @map("created_by_user_id") @db.Uuid
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  saleReturn      SaleReturn?  @relation(fields: [organizationId, saleReturnId], references: [organizationId, id], onDelete: Restrict)
-  saleVoid        SaleVoid?    @relation(fields: [organizationId, saleVoidId], references: [organizationId, id], onDelete: Restrict)
-  sale            Sale         @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
-  originalPayment Payment      @relation(fields: [originalPaymentId], references: [id], onDelete: Restrict)
-  createdBy       User         @relation("RefundCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  saleReturn      SaleReturn?           @relation(fields: [organizationId, saleReturnId], references: [organizationId, id], onDelete: Restrict)
+  saleVoid        SaleVoid?             @relation(fields: [organizationId, saleVoidId], references: [organizationId, id], onDelete: Restrict)
+  sale            Sale                  @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
+  originalPayment Payment               @relation(fields: [originalPaymentId], references: [id], onDelete: Restrict)
+  createdBy       User                  @relation("RefundCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  creditEntries   CustomerCreditEntry[]
 
   @@index([organizationId, saleReturnId])
   @@index([organizationId, saleVoidId])
   @@index([organizationId, saleId])
   @@index([organizationId, originalPaymentId])
   @@map("refunds")
+}
+
+model CustomerCreditEntry {
+  id              String                  @id @default(uuid()) @db.Uuid
+  organizationId  String                  @map("organization_id") @db.Uuid
+  customerId      String                  @map("customer_id") @db.Uuid
+  branchId        String                  @map("branch_id") @db.Uuid
+  type            CustomerCreditEntryType
+  amount          Decimal                 @db.Decimal(14, 4)
+  balanceAfter    Decimal                 @map("balance_after") @db.Decimal(14, 4)
+  saleId          String?                 @map("sale_id") @db.Uuid
+  paymentId       String?                 @map("payment_id") @db.Uuid
+  saleReturnId    String?                 @map("sale_return_id") @db.Uuid
+  refundId        String?                 @map("refund_id") @db.Uuid
+  note            String?                 @db.VarChar(500)
+  createdByUserId String                  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer     Customer     @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  branch       Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  sale         Sale?        @relation(fields: [organizationId, saleId], references: [organizationId, id], onDelete: Restrict)
+  payment      Payment?     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  saleReturn   SaleReturn?  @relation(fields: [organizationId, saleReturnId], references: [organizationId, id], onDelete: Restrict)
+  refund       Refund?      @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation("CustomerCreditEntryCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, refundId])
+  @@unique([organizationId, paymentId, type])
+  @@index([organizationId, customerId, createdAt])
+  @@index([organizationId, branchId, createdAt])
+  @@map("customer_credit_entries")
 }
 
 model CreditNote {
@@ -1195,27 +1248,28 @@ model User {
 
   memberships              Membership[]
   sessions                 Session[]
-  stockMovements           StockMovement[]   @relation("StockMovementActor")
-  salesCreated             Sale[]            @relation("SaleCreator")
-  paymentsCreated          Payment[]         @relation("PaymentCreator")
-  purchaseOrdersCreated    PurchaseOrder[]   @relation("PurchaseOrderCreator")
-  purchaseReceiptsReceived PurchaseReceipt[] @relation("PurchaseReceiver")
-  supplierInvoicesCreated  SupplierInvoice[] @relation("SupplierInvoiceCreator")
-  purchaseReturnsCreated   PurchaseReturn[]  @relation("PurchaseReturnCreator")
-  saleReturnsRequested     SaleReturn[]      @relation("SaleReturnRequester")
-  saleReturnDecisions      SaleReturn[]      @relation("SaleReturnDecider")
-  saleVoids                SaleVoid[]        @relation("SaleVoider")
-  saleExchanges            SaleExchange[]    @relation("SaleExchangeCreator")
-  refundsCreated           Refund[]          @relation("RefundCreator")
-  dayClosesClosed          DayClose[]        @relation("DayCloseCloser")
-  stockTransfersCreated    StockTransfer[]   @relation("StockTransferCreator")
-  stockTransfersDispatched StockTransfer[]   @relation("StockTransferDispatcher")
-  stockTransfersReceived   StockTransfer[]   @relation("StockTransferReceiver")
-  stockTransfersCancelled  StockTransfer[]   @relation("StockTransferCanceller")
-  stockCountsCreated       StockCount[]      @relation("StockCountCreator")
-  stockCountsPosted        StockCount[]      @relation("StockCountPoster")
-  stockCountsCancelled     StockCount[]      @relation("StockCountCanceller")
-  auditLogs                AuditLog[]        @relation("AuditActor")
+  stockMovements           StockMovement[]       @relation("StockMovementActor")
+  salesCreated             Sale[]                @relation("SaleCreator")
+  paymentsCreated          Payment[]             @relation("PaymentCreator")
+  purchaseOrdersCreated    PurchaseOrder[]       @relation("PurchaseOrderCreator")
+  purchaseReceiptsReceived PurchaseReceipt[]     @relation("PurchaseReceiver")
+  supplierInvoicesCreated  SupplierInvoice[]     @relation("SupplierInvoiceCreator")
+  purchaseReturnsCreated   PurchaseReturn[]      @relation("PurchaseReturnCreator")
+  saleReturnsRequested     SaleReturn[]          @relation("SaleReturnRequester")
+  saleReturnDecisions      SaleReturn[]          @relation("SaleReturnDecider")
+  saleVoids                SaleVoid[]            @relation("SaleVoider")
+  saleExchanges            SaleExchange[]        @relation("SaleExchangeCreator")
+  refundsCreated           Refund[]              @relation("RefundCreator")
+  dayClosesClosed          DayClose[]            @relation("DayCloseCloser")
+  stockTransfersCreated    StockTransfer[]       @relation("StockTransferCreator")
+  stockTransfersDispatched StockTransfer[]       @relation("StockTransferDispatcher")
+  stockTransfersReceived   StockTransfer[]       @relation("StockTransferReceiver")
+  stockTransfersCancelled  StockTransfer[]       @relation("StockTransferCanceller")
+  stockCountsCreated       StockCount[]          @relation("StockCountCreator")
+  stockCountsPosted        StockCount[]          @relation("StockCountPoster")
+  stockCountsCancelled     StockCount[]          @relation("StockCountCanceller")
+  auditLogs                AuditLog[]            @relation("AuditActor")
+  customerCreditEntries    CustomerCreditEntry[] @relation("CustomerCreditEntryCreator")
 
   @@map("users")
 }

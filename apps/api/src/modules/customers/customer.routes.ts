@@ -7,6 +7,7 @@ import { Router } from 'express';
 import { getRequestMetadata } from '../../lib/request-metadata.js';
 import { parseUuidParam, requireAuth, requireTenant } from '../../lib/request-context.js';
 import { requirePermission } from '../../middleware/authorize.js';
+import { getCustomerCredit } from './customer-credit.service.js';
 import * as customerService from './customer.service.js';
 
 export const customerRouter = Router();
@@ -36,6 +37,17 @@ customerRouter.post('/', requirePermission('customer:manage'), async (request, r
   response.setHeader('Location', `/api/v1/orgs/${tenant.organizationId}/customers/${customer.id}`);
   response.status(201).json({ data: customer });
 });
+
+customerRouter.get(
+  '/:customerId/credit',
+  requirePermission('customer:read'),
+  async (request, response) => {
+    const customerId = parseUuidParam(request.params.customerId, 'Customer not found.');
+    const credit = await getCustomerCredit(requireTenant(request), customerId);
+
+    response.status(200).json({ data: credit });
+  },
+);
 
 customerRouter.get(
   '/:customerId',

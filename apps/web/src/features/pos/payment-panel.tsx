@@ -1,7 +1,9 @@
 import type { PaymentMethod } from '@retailflow/contracts';
 import { formatMoney } from '@retailflow/contracts';
+import Decimal from 'decimal.js';
 import {
   Banknote,
+  Coins,
   CreditCard,
   LoaderCircle,
   ReceiptText,
@@ -22,6 +24,7 @@ const methodMeta: Record<PaymentMethod, { label: string; icon: typeof Banknote; 
   CASH: { label: 'Cash', icon: Banknote, hint: 'Tendered and change' },
   UPI: { label: 'UPI', icon: Smartphone, hint: 'Reference optional' },
   CARD: { label: 'Card', icon: CreditCard, hint: 'Reference optional' },
+  STORE_CREDIT: { label: 'Store credit', icon: Coins, hint: 'Customer credit balance' },
 };
 
 interface PaymentPanelProps {
@@ -29,6 +32,8 @@ interface PaymentPanelProps {
   total: string;
   payments: PaymentDraft[];
   summary: PaymentSummary;
+  storeCreditBalance?: string;
+  customerSelected?: boolean;
   onAdd: (method: PaymentMethod, amount: string) => void;
   onUpdate: (id: string, patch: Partial<Omit<PaymentDraft, 'id'>>) => void;
   onRemove: (id: string) => void;
@@ -45,6 +50,8 @@ export function PaymentPanel({
   total,
   payments,
   summary,
+  storeCreditBalance = '0.0000',
+  customerSelected = false,
   onAdd,
   onUpdate,
   onRemove,
@@ -56,15 +63,33 @@ export function PaymentPanel({
   busyLabel,
 }: PaymentPanelProps) {
   const amountAvailable = Number(summary.remaining) > 0 ? summary.remaining : total;
+  const storeCreditTotal = payments
+    .filter((payment) => payment.method === 'STORE_CREDIT')
+    .reduce((sum, payment) => {
+      try {
+        return sum.plus(payment.amount || 0);
+      } catch {
+        return sum;
+      }
+    }, new Decimal(0));
+  const creditExceeded = storeCreditTotal.greaterThan(storeCreditBalance);
   const canCheckout =
     !disabled &&
     !submitting &&
     Number(total) > 0 &&
     payments.length > 0 &&
     summary.normalized !== null &&
-    summary.error === null;
+    summary.error === null &&
+    !creditExceeded;
 
   function addPayment(method: PaymentMethod): void {
+    if (method === 'STORE_CREDIT') {
+      const available = Decimal.max(0, new Decimal(storeCreditBalance));
+      const requested = new Decimal(Number(summary.remaining) > 0 ? summary.remaining : total);
+      onAdd(method, formatMoney(Decimal.min(available, requested)));
+      return;
+    }
+
     onAdd(method, amountAvailable);
   }
 
@@ -90,9 +115,11 @@ export function PaymentPanel({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {(Object.keys(methodMeta) as PaymentMethod[]).map((method) => {
           const meta = methodMeta[method];
+          const needsCustomer = method === 'STORE_CREDIT' && !customerSelected;
+          const hasCredit = method === 'STORE_CREDIT' && Number(storeCreditBalance) <= 0;
           return (
             <Button
               key={method}
@@ -101,14 +128,33 @@ export function PaymentPanel({
               size="sm"
               className="h-auto flex-col gap-1 py-2.5"
               onClick={() => addPayment(method)}
-              disabled={disabled || submitting || Number(total) <= 0}
-              title={meta.hint}
+              disabled={
+                disabled ||
+                submitting ||
+                Number(total) <= 0 ||
+                needsCustomer ||
+                (method === 'STORE_CREDIT' && hasCredit)
+              }
+              title={
+                needsCustomer
+                  ? 'Select a customer to use store credit'
+                  : method === 'STORE_CREDIT' && hasCredit
+                    ? 'This customer has no store credit'
+                    : meta.hint
+              }
             >
               <meta.icon className="size-4" aria-hidden="true" />
               {meta.label}
             </Button>
           );
         })}
+      </div>
+
+      <div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-[0.6875rem]">
+        <span className="text-muted-foreground">Store credit available</span>
+        <span className="font-mono font-medium">
+          {customerSelected ? formatCurrency(storeCreditBalance, currency) : 'Select a customer'}
+        </span>
       </div>
 
       {payments.length === 0 ? (
@@ -206,6 +252,15 @@ export function PaymentPanel({
                         disabled={disabled || submitting}
                       />
                     </label>
+                  ) : payment.method === 'STORE_CREDIT' ? (
+                    <div className="space-y-1">
+                      <span className="text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
+                        Credit balance
+                      </span>
+                      <div className="flex h-8 items-center rounded-xl border border-border/70 bg-muted/30 px-2.5 font-mono text-xs">
+                        {formatCurrency(storeCreditBalance, currency)}
+                      </div>
+                    </div>
                   ) : (
                     <label className="space-y-1">
                       <span className="text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
@@ -266,6 +321,16 @@ export function PaymentPanel({
 
       {summary.error ? (
         <p className="text-xs leading-5 text-muted-foreground">{summary.error}</p>
+      ) : null}
+
+      {creditExceeded ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs leading-5 text-warning"
+        >
+          Store credit used exceeds the customer&apos;s available balance of{' '}
+          {formatCurrency(storeCreditBalance, currency)}.
+        </p>
       ) : null}
 
       {checkoutError ? (
