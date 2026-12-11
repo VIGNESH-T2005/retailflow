@@ -3,16 +3,16 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 14: branch profiles and operating hours**.
+This repository is currently at **Phase 15: customer store credit**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
 payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
-purchase returns, sale returns, refunds, credit notes, same-day sale voids, exchanges, the business
-settings screen, the overview dashboard, the day report, tender and GST reconciliation, append-only
-day closes, CSV exports, team administration, the audit activity log, branch administration, branch
-profiles and operating hours, catalog and inventory administration, the customer directory, and
-their tests are implemented.
+purchase returns, sale returns, refunds, credit notes, store credit, same-day sale voids, exchanges,
+the business settings screen, the overview dashboard, the day report, tender and GST reconciliation,
+append-only day closes, CSV exports, team administration, the audit activity log, branch
+administration, branch profiles and operating hours, catalog and inventory administration, the
+customer directory, and their tests are implemented.
 
 ## What is included
 
@@ -52,8 +52,8 @@ their tests are implemented.
   `INTER_STATE` receipts show IGST. Historical invoices without a saved scheme keep a generic
   `GST` label instead of being relabelled.
 - Barcode-first POS checkout with fast product search, cart editing, absolute line discounts,
-  split cash/UPI/card payments, cash tender and change, customer selection, notes, and idempotent
-  retries.
+  split cash/UPI/card/store-credit payments, cash tender and change, customer selection with a live
+  credit balance, notes, and idempotent retries.
 - Transactional sales that snapshot monetary values and tax rates, lock inventory before writing
   `SALE` stock movements, allocate invoice numbers without `MAX()+1`, and validate every total
   again at commit.
@@ -63,7 +63,13 @@ their tests are implemented.
 - Return dispositions per line: `RESTOCK` writes `RETURN` / `CUSTOMER_RETURN` movements, while
   `WRITE_OFF` records the damage without increasing branch stock.
 - Refunds allocated back to the original captured tenders in payment order, capped by each tender's
-  unrefunded balance, with `CASH`, `UPI`, and `CARD` recorded as separate refund rows.
+  unrefunded balance, with `CASH`, `UPI`, and `CARD` recorded as separate refund rows. A return can
+  instead issue the whole refund to the sale customer's store credit, and refunds of store-credit
+  tenders always return to store credit rather than cash.
+- Customer store credit with an append-only ledger of `ISSUE`, `REDEEM`, and `RESTORE` entries.
+  Balances are derived from the ledger, checkout validates a redemption under a customer row lock,
+  and voiding a store-credit sale restores the exact amount. Insufficient credit returns
+  `409 CONFLICT` with an `INSUFFICIENT_STORE_CREDIT` detail.
 - Approval workflow: cashiers create `PENDING_APPROVAL` requests, while owners, admins, and managers
   with `sale:refund` auto-approve and complete their own returns. Managers can approve or reject
   pending requests with a reason.
@@ -81,10 +87,10 @@ their tests are implemented.
   `CUSTOMER_PAYS`, `STORE_REFUNDS`, or `EVEN` and links the return, credit note, and replacement
   invoice.
 - A `/returns` screen with completed-sale selection, return/exchange mode toggle, per-line quantity
-  and disposition controls, live refund estimates, approval/rejection actions, return history,
-  printable credit notes, a void confirmation dialog, an exchange builder with a replacement cart and
-  settlement summary, and exchange history. The POS receipt dialog links straight to the selected
-  sale's return flow.
+  and disposition controls, a refund-destination choice between the original tender and store credit,
+  live refund estimates, approval/rejection actions, return history, printable credit notes, a void
+  confirmation dialog, an exchange builder with a replacement cart and settlement summary, and
+  exchange history. The POS receipt dialog links straight to the selected sale's return flow.
 - A server-computed day report for any business date and optional branch: gross and net sales, bill
   and item counts, GST grouped by rate and `INTRA_STATE`/`INTER_STATE` scheme, captured versus
   refunded tenders, returns, voids, exchanges, and pending return approvals. Business dates use the
@@ -110,9 +116,11 @@ their tests are implemented.
   quantities, enter counted quantities in a per-line grid, and save, post, or cancel the count.
   Drafts and cancellations never move stock; posting writes one `STOCK_COUNT` adjustment per variance
   line.
-- A `/customers` searchable directory with name, phone, email, GSTIN, and billing address. Create
-  and edit dialogs validate against the shared customer contracts, and every role with
-  `customer:read` can browse while `customer:manage` controls writes.
+- A `/customers` searchable directory with name, phone, email, GSTIN, billing address, and current
+  store-credit balance. Create and edit dialogs validate against the shared customer contracts, an
+  append-only credit-history dialog lists every issue, redemption, and restoration with branch and
+  running balance, and every role with `customer:read` can browse while `customer:manage` controls
+  writes.
 - An overview dashboard with today's takings and bill metrics compared with yesterday, a seven-day
   sales trend, payment-method split, low-stock watch, open purchase orders, and recent sales.
 - A `/settings` screen for business identity, GSTIN, address, invoice prefix, standard and reduced
@@ -503,18 +511,23 @@ most one stock-movement source document.
 
 ### Customers and GST settings
 
-| Method  | Endpoint                                    | Required permission   |
-| ------- | ------------------------------------------- | --------------------- |
-| `GET`   | `/api/v1/orgs/:orgId/customers`             | `customer:read`       |
-| `POST`  | `/api/v1/orgs/:orgId/customers`             | `customer:manage`     |
-| `GET`   | `/api/v1/orgs/:orgId/customers/:customerId` | `customer:read`       |
-| `PATCH` | `/api/v1/orgs/:orgId/customers/:customerId` | `customer:manage`     |
-| `GET`   | `/api/v1/orgs/:orgId/tax-settings`          | `organization:read`   |
-| `PATCH` | `/api/v1/orgs/:orgId/tax-settings`          | `organization:manage` |
+| Method  | Endpoint                                           | Required permission   |
+| ------- | -------------------------------------------------- | --------------------- |
+| `GET`   | `/api/v1/orgs/:orgId/customers`                    | `customer:read`       |
+| `POST`  | `/api/v1/orgs/:orgId/customers`                    | `customer:manage`     |
+| `GET`   | `/api/v1/orgs/:orgId/customers/:customerId`        | `customer:read`       |
+| `PATCH` | `/api/v1/orgs/:orgId/customers/:customerId`        | `customer:manage`     |
+| `GET`   | `/api/v1/orgs/:orgId/customers/:customerId/credit` | `customer:read`       |
+| `GET`   | `/api/v1/orgs/:orgId/tax-settings`                 | `organization:read`   |
+| `PATCH` | `/api/v1/orgs/:orgId/tax-settings`                 | `organization:manage` |
 
 Customers support a name, optional phone, email, GSTIN, and address. The customer list accepts `q`
 (name, phone, email, or GSTIN) and `limit`. GSTIN values are trimmed and uppercased. Invoices copy
 the customer details they were issued with, so later customer edits never rewrite old invoices.
+Customer responses include a derived `creditBalance`; the credit endpoint returns the current balance
+and newest-first ledger history with the branch, running balance, linked sale, return, and payment,
+and the acting user. Credit entries are tenant-wide and append-only, so they can never be edited or
+deleted.
 
 Each organization is provisioned with one `TaxSetting`. Defaults are an 1800 bps standard GST rate,
 a 500 bps reduced rate, tax-exclusive pricing, invoice prefix `INV`, invoice sequence `0`, and the
@@ -642,11 +655,13 @@ GST to the line; tax-inclusive prices extract it, and `subtotal` always means ne
 API returns the sale, its captured payments, and the issued invoice with the same four-decimal
 strings.
 
-Payment methods are `CASH`, `UPI`, and `CARD`. Captured payment amounts must equal the sale total.
-Only cash accepts `tenderedAmount`; the API records `changeAmount` as tender minus the cash payment.
-A cash tender below its payment amount, a non-cash tender, a discount over the line, or a mismatched
-payment total returns `400 VALIDATION_ERROR` with a stable detail code. Insufficient branch stock
-returns `409 CONFLICT` with an `INSUFFICIENT_STOCK` detail.
+Payment methods are `CASH`, `UPI`, `CARD`, and `STORE_CREDIT`. Captured payment amounts must equal
+the sale total. Only cash accepts `tenderedAmount`; the API records `changeAmount` as tender minus the
+cash payment. A store-credit payment requires `customerId`, locks the customer row, and is rejected
+with `409 CONFLICT` and an `INSUFFICIENT_STORE_CREDIT` detail when the available balance is lower
+than the payment. A cash tender below its payment amount, a non-cash tender, a discount over the
+line, or a mismatched payment total returns `400 VALIDATION_ERROR` with a stable detail code.
+Insufficient branch stock returns `409 CONFLICT` with an `INSUFFICIENT_STOCK` detail.
 
 Checkout runs in one transaction: it serializes retries of the same idempotency key, validates the
 branch, customer, and active products, locks inventory rows in deterministic product order,
@@ -688,10 +703,14 @@ quantity, or overlap another pending request, fail with `409 CONFLICT`.
 
 Refunds follow the original captured payments in payment order and are capped by each tender's
 unrefunded balance. The return total is split back across `CASH`, `UPI`, and `CARD` as separate
-refund rows, and the original payment reference is carried onto the refund. A return request is
-created as `PENDING_APPROVAL`; callers with `sale:refund` auto-approve and complete it in the same
-transaction. Pending requests reserve their quantities until a manager approves or rejects them, so
-they can never be refunded twice.
+refund rows, and the original payment reference is carried onto the refund. A sale with a customer
+can instead pass `refundDestination: "STORE_CREDIT"` so every allocation is issued to the customer's
+store credit; returns of store-credit tenders always issue store credit, even with the default
+`ORIGINAL` destination, so cash reconciliation never includes credit. Each issued refund writes an
+`ISSUE` ledger entry linked to its return and refund rows. A return request is created as
+`PENDING_APPROVAL`; callers with `sale:refund` auto-approve and complete it in the same transaction.
+Pending requests reserve their quantities until a manager approves or rejects them, so they can never
+be refunded twice.
 
 Creating, approving, and rejecting require a unique `Idempotency-Key` header. Replaying the same key
 returns the original result with `Idempotent-Replay: true`; reusing it with a different payload
@@ -715,8 +734,9 @@ exactly as issued.
 
 A void reverses a completed sale from the same business day in full. The API locks the sale, rejects
 sales that already have completed or pending returns, allocates a `VOID-000001` number, refunds every
-original tender up to its captured amount, writes positive `RETURN` movements for all lines, and only
-then transitions the sale and its invoice to `VOIDED`. The void document snapshots totals, line
+original tender up to its captured amount, restores any store-credit tenders to the customer's
+ledger with a `RESTORE` entry, writes positive `RETURN` movements for all lines, and only then
+transitions the sale and its invoice to `VOIDED`. The void document snapshots totals, line
 quantities, refunds, the reason (`CUSTOMER_REQUEST`, `PRICING_ERROR`, `PAYMENT_ERROR`, `DUPLICATE`, or
 `OTHER`), notes, and the acting user. Voids require an `Idempotency-Key` header and record a
 `sale.voided` audit entry. A sale with returns can never be voided, because its refunds and credit
@@ -818,7 +838,12 @@ business-date uniqueness, cash and arithmetic checks, the stored report snapshot
 trigger. The stock-transfers migration adds transfer sequences, source and destination branch links,
 append-only transfer documents, and transfer-linked stock movements. The stock-counts migration adds
 count sequences, draft snapshots and counted quantities, legal status transitions, draft-only item
-writes, count-linked stock movements, and the extended single-source ledger constraint.
+writes, count-linked stock movements, and the extended single-source ledger constraint. The
+branch-profiles migration adds optional branch contact details and operating hours with validation
+checks. The customer-store-credit migration adds the `STORE_CREDIT` payment method, the refund
+destination enum and column, the store-credit ledger with tenant-safe composite keys, and the derived
+balance indexes; follow-up migrations allow store-credit refunds beside the original tender and make
+credit entries append-only.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -831,9 +856,9 @@ The development seed is idempotent and creates:
 | Nilgiri Outdoor Co. | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware, two customers, two Coimbatore suppliers         |
 
 Each organization receives demonstration products, an opening stock movement on its `MAIN` branch,
-a default GST setting, supplier records, and one ordered demo purchase order. Every seed account uses
-`SEED_PASSWORD`. The seed refuses to run in production and never prints the password or password
-hash.
+a default GST setting, supplier records, one ordered demo purchase order, and an opening store-credit
+balance for its non-walk-in customer. Every seed account uses `SEED_PASSWORD`. The seed refuses to
+run in production and never prints the password or password hash.
 
 Money values use PostgreSQL `NUMERIC` with `decimal.js`, and the API transports decimals as strings.
 Prices and monetary totals are stored as `DECIMAL(14,4)`, quantities as `DECIMAL(14,3)`, and tax
@@ -921,6 +946,9 @@ metadata formatting. Those tests need no database or browser. The integration su
 - Branch contact profiles and operating hours: creation and clearing of optional fields, profile and
   hours filtering, incomplete or identical hours rejection, invalid phone and email rejection,
   audit metadata, and database hour constraints.
+- Store-credit issuance from returns, redemption at checkout with balance locking and insufficient
+  credit rejection, void restoration, derived customer balances, ledger history, append-only ledger
+  guards, and cross-tenant isolation.
 
 ## Quality gates
 
@@ -936,9 +964,9 @@ transfers, physical stock counts, POS calculation, checkout concurrency, invoice
 purchasing, receiving, supplier invoices, purchase returns, sale returns, refund allocation,
 approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
 reconciliation, day closes, CSV exports, team administration, branch administration, branch
-profiles and operating hours, audit-log filtering, cross-tenant isolation, Indian formatting, GST
-receipt splits, and dashboard helpers. The workspace also builds cleanly with strict TypeScript and
-zero lint warnings.
+profiles and operating hours, store credit issuance and redemption, audit-log filtering, cross-tenant
+isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
+cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -957,7 +985,7 @@ Not implemented yet, by design:
   tender reconciliation, CSV exports, and the overview dashboard.
 
 Sales, payments, invoices, refunds, credit notes, void and exchange documents, stock transfers, stock
-counts, and stock movements are intentionally append-only. Purchase documents are also append-only
-apart from their explicit status and received/returned counters. Completed sales are never edited by a
-return or a void: the return, refunds, credit notes, void, replacement sale, stock movements, and
-audit entries form linked reversal and exchange trails.
+counts, stock movements, and customer credit entries are intentionally append-only. Purchase documents
+are also append-only apart from their explicit status and received/returned counters. Completed sales
+are never edited by a return or a void: the return, refunds, credit notes, void, replacement sale,
+stock movements, customer credit entries, and audit entries form linked reversal and exchange trails.
