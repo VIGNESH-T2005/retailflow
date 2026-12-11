@@ -31,7 +31,10 @@ export function filterBranches(
 
     return (
       branch.name.toLowerCase().includes(normalized) ||
-      branch.code.toLowerCase().includes(normalized)
+      branch.code.toLowerCase().includes(normalized) ||
+      (branch.address?.toLowerCase().includes(normalized) ?? false) ||
+      (branch.phone?.toLowerCase().includes(normalized) ?? false) ||
+      (branch.email?.toLowerCase().includes(normalized) ?? false)
     );
   });
 }
@@ -47,6 +50,23 @@ export function branchStatusBadgeVariant(isActive: boolean): 'success' | 'muted'
 export interface BranchFormErrors {
   name?: string | undefined;
   code?: string | undefined;
+  phone?: string | undefined;
+  email?: string | undefined;
+  opensAt?: string | undefined;
+  closesAt?: string | undefined;
+}
+
+export interface BranchProfileFormValues {
+  address: string;
+  phone: string;
+  email: string;
+  opensAt: string;
+  closesAt: string;
+}
+
+export function emptyToNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export function validateBranchForm(input: { name: string; code: string }): BranchFormErrors {
@@ -61,4 +81,51 @@ export function validateBranchForm(input: { name: string; code: string }): Branc
   }
 
   return errors;
+}
+
+export function validateBranchProfile(input: BranchProfileFormValues): BranchFormErrors {
+  const errors: BranchFormErrors = {};
+  const phone = input.phone.trim();
+  const email = input.email.trim();
+  const opensAt = input.opensAt.trim();
+  const closesAt = input.closesAt.trim();
+  const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+  if (
+    phone.length > 0 &&
+    (phone.length < 6 || phone.length > 32 || !/^[0-9+()\-\s]+$/.test(phone))
+  ) {
+    errors.phone = 'Use 6 to 32 digits, spaces, and + ( ) - only.';
+  }
+
+  if (email.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'Enter a valid email address.';
+  }
+
+  if (opensAt.length > 0 && !timePattern.test(opensAt)) {
+    errors.opensAt = 'Use 24-hour time such as 09:00.';
+  }
+
+  if (closesAt.length > 0 && !timePattern.test(closesAt)) {
+    errors.closesAt = 'Use 24-hour time such as 21:00.';
+  }
+
+  if (opensAt.length > 0 !== closesAt.length > 0) {
+    errors.closesAt = 'Provide both opening and closing times, or neither.';
+  } else if (opensAt.length > 0 && opensAt === closesAt) {
+    errors.closesAt = 'Opening and closing times must be different.';
+  }
+
+  return errors;
+}
+
+export function formatOperatingHours(
+  opensAt: string | null,
+  closesAt: string | null,
+): string | null {
+  if (!opensAt || !closesAt) {
+    return null;
+  }
+
+  return `${opensAt} – ${closesAt}`;
 }

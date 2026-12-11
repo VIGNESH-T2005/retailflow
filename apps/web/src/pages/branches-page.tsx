@@ -4,8 +4,12 @@ import {
   CircleCheck,
   CirclePause,
   CirclePlay,
+  Clock3,
   LoaderCircle,
+  Mail,
+  MapPin,
   Pencil,
+  Phone,
   Plus,
   Search,
   ShieldCheck,
@@ -23,13 +27,18 @@ import { Modal } from '@/components/ui/modal';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard } from '@/components/ui/stat-card';
+import { Textarea } from '@/components/ui/textarea';
 import {
   branchStatusBadgeVariant,
   branchStatusLabel,
+  emptyToNull,
   filterBranches,
+  formatOperatingHours,
   normalizeBranchCode,
   validateBranchForm,
+  validateBranchProfile,
   type BranchFormErrors,
+  type BranchProfileFormValues,
   type BranchStatusFilter,
 } from '@/features/branches/helpers';
 import { useCreateBranch, useUpdateBranch } from '@/features/branches/use-branch-queries';
@@ -40,6 +49,14 @@ import { formatDate, getErrorMessage } from '@/lib/format';
 const selectClassName =
   'h-9 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50';
 
+const emptyProfile: BranchProfileFormValues = {
+  address: '',
+  phone: '',
+  email: '',
+  opensAt: '',
+  closesAt: '',
+};
+
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (!message) {
     return null;
@@ -49,6 +66,120 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
     <p id={id} className="text-xs text-destructive">
       {message}
     </p>
+  );
+}
+
+function BranchProfileFields({
+  idPrefix,
+  values,
+  errors,
+  disabled,
+  onChange,
+}: {
+  idPrefix: string;
+  values: BranchProfileFormValues;
+  errors: BranchFormErrors;
+  disabled: boolean;
+  onChange: (field: keyof BranchProfileFormValues, value: string) => void;
+}) {
+  return (
+    <div className="space-y-4 rounded-xl border border-border bg-muted/25 p-4">
+      <div>
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <MapPin className="size-4 text-muted-foreground" aria-hidden="true" />
+          Contact details
+          <span className="text-xs font-normal text-muted-foreground">Optional</span>
+        </p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          Help the team identify the store and reach the right people.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-branch-phone`}>Phone</Label>
+          <Input
+            id={`${idPrefix}-branch-phone`}
+            value={values.phone}
+            onChange={(event) => onChange('phone', event.target.value)}
+            placeholder="+91 44 4000 2000"
+            autoComplete="off"
+            disabled={disabled}
+            aria-invalid={Boolean(errors.phone)}
+            aria-describedby={errors.phone ? `${idPrefix}-branch-phone-error` : undefined}
+          />
+          <FieldError id={`${idPrefix}-branch-phone-error`} message={errors.phone} />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-branch-email`}>Email</Label>
+          <Input
+            id={`${idPrefix}-branch-email`}
+            type="email"
+            value={values.email}
+            onChange={(event) => onChange('email', event.target.value)}
+            placeholder="adyar@example.test"
+            autoComplete="off"
+            disabled={disabled}
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? `${idPrefix}-branch-email-error` : undefined}
+          />
+          <FieldError id={`${idPrefix}-branch-email-error`} message={errors.email} />
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-branch-address`}>Address</Label>
+        <Textarea
+          id={`${idPrefix}-branch-address`}
+          value={values.address}
+          onChange={(event) => onChange('address', event.target.value)}
+          placeholder="45 Sardar Patel Road, Adyar, Chennai, Tamil Nadu 600020"
+          rows={2}
+          maxLength={500}
+          disabled={disabled}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <Clock3 className="size-4 text-muted-foreground" aria-hidden="true" />
+          Operating hours
+          <span className="text-xs font-normal text-muted-foreground">Optional</span>
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={`${idPrefix}-branch-opens-at`}>Opens</Label>
+            <Input
+              id={`${idPrefix}-branch-opens-at`}
+              type="time"
+              value={values.opensAt}
+              onChange={(event) => onChange('opensAt', event.target.value)}
+              disabled={disabled}
+              aria-invalid={Boolean(errors.opensAt)}
+              aria-describedby={errors.opensAt ? `${idPrefix}-branch-opens-error` : undefined}
+            />
+            <FieldError id={`${idPrefix}-branch-opens-error`} message={errors.opensAt} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${idPrefix}-branch-closes-at`}>Closes</Label>
+            <Input
+              id={`${idPrefix}-branch-closes-at`}
+              type="time"
+              value={values.closesAt}
+              onChange={(event) => onChange('closesAt', event.target.value)}
+              disabled={disabled}
+              aria-invalid={Boolean(errors.closesAt)}
+              aria-describedby={errors.closesAt ? `${idPrefix}-branch-closes-error` : undefined}
+            />
+            <FieldError id={`${idPrefix}-branch-closes-error`} message={errors.closesAt} />
+          </div>
+        </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          24-hour time. Overnight hours such as 22:00 to 02:00 are allowed.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -63,13 +194,29 @@ function AddBranchDialog({
 }) {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [profile, setProfile] = useState<BranchProfileFormValues>(emptyProfile);
   const [errors, setErrors] = useState<BranchFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const mutation = useCreateBranch(organizationId);
 
+  function handleProfileChange(field: keyof BranchProfileFormValues, value: string): void {
+    setProfile((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({
+      ...current,
+      [field]: undefined,
+      ...(field === 'opensAt' || field === 'closesAt'
+        ? { opensAt: undefined, closesAt: undefined }
+        : {}),
+    }));
+    setFormError(null);
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const nextErrors = validateBranchForm({ name, code });
+    const nextErrors = {
+      ...validateBranchForm({ name, code }),
+      ...validateBranchProfile(profile),
+    };
     setErrors(nextErrors);
 
     if (Object.keys(nextErrors).length > 0) {
@@ -77,7 +224,15 @@ function AddBranchDialog({
     }
 
     setFormError(null);
-    const input: CreateBranchRequest = { name: name.trim(), code };
+    const input: CreateBranchRequest = {
+      name: name.trim(),
+      code,
+      address: emptyToNull(profile.address),
+      phone: emptyToNull(profile.phone),
+      email: emptyToNull(profile.email),
+      opensAt: emptyToNull(profile.opensAt),
+      closesAt: emptyToNull(profile.closesAt),
+    };
 
     mutation.mutate(input, {
       onSuccess: onAdded,
@@ -90,7 +245,7 @@ function AddBranchDialog({
       open
       onClose={onClose}
       title="Add a branch"
-      description="New branches are active immediately and get inventory levels for every product."
+      description="New branches are active immediately and get inventory levels for every product. Contact details can be added now or later."
       closeDisabled={mutation.isPending}
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -164,6 +319,14 @@ function AddBranchDialog({
           )}
         </div>
 
+        <BranchProfileFields
+          idPrefix="add"
+          values={profile}
+          errors={errors}
+          disabled={mutation.isPending}
+          onChange={handleProfileChange}
+        />
+
         <p className="rounded-xl border border-warning/25 bg-warning/10 px-3.5 py-2.5 text-xs leading-5 text-warning">
           A branch cannot be deactivated while it is the last active branch in the organization.
         </p>
@@ -172,37 +335,68 @@ function AddBranchDialog({
   );
 }
 
-function RenameBranchDialog({
+function EditBranchDialog({
   organizationId,
   branch,
   onClose,
-  onRenamed,
+  onSaved,
 }: {
   organizationId: string;
   branch: Branch;
   onClose: () => void;
-  onRenamed: (branch: Branch) => void;
+  onSaved: (branch: Branch) => void;
 }) {
   const [name, setName] = useState(branch.name);
-  const [nameError, setNameError] = useState<string | undefined>();
+  const [profile, setProfile] = useState<BranchProfileFormValues>({
+    address: branch.address ?? '',
+    phone: branch.phone ?? '',
+    email: branch.email ?? '',
+    opensAt: branch.opensAt ?? '',
+    closesAt: branch.closesAt ?? '',
+  });
+  const [errors, setErrors] = useState<BranchFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const mutation = useUpdateBranch(organizationId);
 
+  function handleProfileChange(field: keyof BranchProfileFormValues, value: string): void {
+    setProfile((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({
+      ...current,
+      [field]: undefined,
+      ...(field === 'opensAt' || field === 'closesAt'
+        ? { opensAt: undefined, closesAt: undefined }
+        : {}),
+    }));
+    setFormError(null);
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const trimmedName = name.trim();
+    const nextErrors = {
+      ...validateBranchForm({ name, code: branch.code }),
+      ...validateBranchProfile(profile),
+    };
+    setErrors(nextErrors);
 
-    if (trimmedName.length < 2) {
-      setNameError('Enter a branch name with at least 2 characters.');
+    if (Object.keys(nextErrors).length > 0) {
       return;
     }
 
-    setNameError(undefined);
     setFormError(null);
     mutation.mutate(
-      { branchId: branch.id, input: { name: trimmedName } },
       {
-        onSuccess: onRenamed,
+        branchId: branch.id,
+        input: {
+          name: name.trim(),
+          address: emptyToNull(profile.address),
+          phone: emptyToNull(profile.phone),
+          email: emptyToNull(profile.email),
+          opensAt: emptyToNull(profile.opensAt),
+          closesAt: emptyToNull(profile.closesAt),
+        },
+      },
+      {
+        onSuccess: onSaved,
         onError: (error) => setFormError(getErrorMessage(error)),
       },
     );
@@ -212,26 +406,26 @@ function RenameBranchDialog({
     <Modal
       open
       onClose={onClose}
-      title={`Rename ${branch.name}`}
-      description={`Branch code ${branch.code} stays the same, so existing references keep working.`}
+      title={`Edit ${branch.name}`}
+      description={`Branch code ${branch.code} is permanent and appears on transfers, counts, and reports.`}
       closeDisabled={mutation.isPending}
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
             Cancel
           </Button>
-          <Button type="submit" form="rename-branch-form" disabled={mutation.isPending}>
+          <Button type="submit" form="edit-branch-form" disabled={mutation.isPending}>
             {mutation.isPending ? (
               <LoaderCircle className="animate-spin" aria-hidden="true" />
             ) : (
               <Pencil aria-hidden="true" />
             )}
-            Save name
+            Save changes
           </Button>
         </div>
       }
     >
-      <form id="rename-branch-form" className="space-y-4" onSubmit={handleSubmit} noValidate>
+      <form id="edit-branch-form" className="space-y-4" onSubmit={handleSubmit} noValidate>
         {formError ? (
           <p
             role="alert"
@@ -242,22 +436,31 @@ function RenameBranchDialog({
         ) : null}
 
         <div className="space-y-1.5">
-          <Label htmlFor="rename-branch-name">Branch name</Label>
+          <Label htmlFor="edit-branch-name">Branch name</Label>
           <Input
-            id="rename-branch-name"
+            id="edit-branch-name"
             value={name}
             onChange={(event) => {
               setName(event.target.value);
-              setNameError(undefined);
+              setErrors((current) => ({ ...current, name: undefined }));
               setFormError(null);
             }}
             autoComplete="off"
-            aria-invalid={Boolean(nameError)}
-            aria-describedby={nameError ? 'rename-branch-name-error' : undefined}
+            disabled={mutation.isPending}
+            aria-invalid={Boolean(errors.name)}
+            aria-describedby={errors.name ? 'edit-branch-name-error' : undefined}
             autoFocus
           />
-          <FieldError id="rename-branch-name-error" message={nameError} />
+          <FieldError id="edit-branch-name-error" message={errors.name} />
         </div>
+
+        <BranchProfileFields
+          idPrefix="edit"
+          values={profile}
+          errors={errors}
+          disabled={mutation.isPending}
+          onChange={handleProfileChange}
+        />
       </form>
     </Modal>
   );
@@ -360,7 +563,7 @@ export function BranchesPage() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<BranchStatusFilter>('all');
   const [addOpen, setAddOpen] = useState(false);
-  const [renamingBranch, setRenamingBranch] = useState<Branch | null>(null);
+  const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [togglingBranch, setTogglingBranch] = useState<Branch | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -451,7 +654,7 @@ export function BranchesPage() {
             <CardTitle>Branch directory</CardTitle>
             <CardDescription>
               {canManage
-                ? 'Rename branches or change their availability. Codes are permanent.'
+                ? 'Edit contact details, operating hours, or availability. Codes are permanent.'
                 : 'You have read-only access to the branch directory.'}
             </CardDescription>
           </div>
@@ -464,7 +667,7 @@ export function BranchesPage() {
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search name or code"
+                placeholder="Search name, code, or contact"
                 aria-label="Search branches"
                 className="h-9 w-full pl-9 sm:w-60"
               />
@@ -537,9 +740,9 @@ export function BranchesPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <caption className="sr-only">
-                Branches with name, code, status, opened date, and actions
+                Branches with contact details, operating hours, status, opened date, and actions
               </caption>
               <thead className="bg-muted/45 text-[0.6875rem] tracking-[0.1em] text-muted-foreground uppercase">
                 <tr>
@@ -547,10 +750,13 @@ export function BranchesPage() {
                     Branch
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    Status
+                    Contact
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    Opened
+                    Hours
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Status
                   </th>
                   <th scope="col" className="px-5 py-3 text-right font-semibold">
                     <span className="sr-only">Actions</span>
@@ -573,16 +779,47 @@ export function BranchesPage() {
                           <code className="mt-0.5 inline-block rounded border border-border bg-muted/50 px-1.5 py-0.5 text-[0.6875rem] text-muted-foreground">
                             {branch.code}
                           </code>
+                          {branch.address ? (
+                            <p
+                              className="mt-1 max-w-60 truncate text-xs text-muted-foreground"
+                              title={branch.address}
+                            >
+                              {branch.address}
+                            </p>
+                          ) : null}
+                          <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
+                            Opened {formatDate(branch.createdAt, organization.timezone)}
+                          </p>
                         </div>
                       </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {branch.phone || branch.email ? (
+                        <div className="space-y-1 text-xs text-muted-foreground">
+                          {branch.phone ? (
+                            <p className="flex items-center gap-1.5 whitespace-nowrap">
+                              <Phone className="size-3.5 shrink-0" aria-hidden="true" />
+                              {branch.phone}
+                            </p>
+                          ) : null}
+                          {branch.email ? (
+                            <p className="flex items-center gap-1.5">
+                              <Mail className="size-3.5 shrink-0" aria-hidden="true" />
+                              <span className="max-w-52 truncate">{branch.email}</span>
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs whitespace-nowrap text-muted-foreground">
+                      {formatOperatingHours(branch.opensAt, branch.closesAt) ?? '—'}
                     </td>
                     <td className="px-4 py-3.5">
                       <Badge variant={branchStatusBadgeVariant(branch.isActive)}>
                         {branchStatusLabel(branch.isActive)}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-3.5 text-xs whitespace-nowrap text-muted-foreground">
-                      {formatDate(branch.createdAt, organization.timezone)}
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       {canManage ? (
@@ -592,11 +829,11 @@ export function BranchesPage() {
                             variant="ghost"
                             size="icon"
                             className="size-8"
-                            aria-label={`Rename ${branch.name}`}
-                            title={`Rename ${branch.name}`}
+                            aria-label={`Edit ${branch.name}`}
+                            title={`Edit ${branch.name}`}
                             onClick={() => {
                               setNotice(null);
-                              setRenamingBranch(branch);
+                              setEditingBranch(branch);
                             }}
                           >
                             <Pencil aria-hidden="true" />
@@ -655,14 +892,14 @@ export function BranchesPage() {
         />
       ) : null}
 
-      {renamingBranch ? (
-        <RenameBranchDialog
+      {editingBranch ? (
+        <EditBranchDialog
           organizationId={organization.id}
-          branch={renamingBranch}
-          onClose={() => setRenamingBranch(null)}
-          onRenamed={(branch) => {
-            setRenamingBranch(null);
-            setNotice(`${branch.name} was renamed.`);
+          branch={editingBranch}
+          onClose={() => setEditingBranch(null)}
+          onSaved={(branch) => {
+            setEditingBranch(null);
+            setNotice(`${branch.name} was updated.`);
           }}
         />
       ) : null}

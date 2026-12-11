@@ -106,6 +106,114 @@ describe('branch administration', () => {
     expect(await prisma.auditLog.count({ where: { action: 'branch.updated' } })).toBe(1);
   });
 
+  it('stores branch contact profiles and operating hours', async () => {
+    const fixture = await createBranchFixture();
+
+    const created = await fixture.owner.agent
+      .post(`/api/v1/orgs/${fixture.organizationId}/branches`)
+      .send({
+        name: 'Adyar',
+        code: 'NORTH',
+        address: '45 Sardar Patel Road, Adyar, Chennai',
+        phone: '+91 44 4000 2000',
+        email: 'adyar@example.test',
+        opensAt: '09:00',
+        closesAt: '21:00',
+      })
+      .expect(201);
+    const north = branchEnvelopeSchema.parse(created.body).data;
+    expect(north).toMatchObject({
+      name: 'Adyar',
+      code: 'NORTH',
+      address: '45 Sardar Patel Road, Adyar, Chennai',
+      phone: '+91 44 4000 2000',
+      email: 'adyar@example.test',
+      opensAt: '09:00',
+      closesAt: '21:00',
+    });
+
+    const updated = await fixture.owner.agent
+      .patch(branchPath(fixture.organizationId, north.id))
+      .send({
+        phone: '+91 44 4000 2999',
+        email: 'north@example.test',
+        opensAt: '10:00',
+        closesAt: '20:00',
+      })
+      .expect(200);
+    expect(branchEnvelopeSchema.parse(updated.body).data).toMatchObject({
+      phone: '+91 44 4000 2999',
+      email: 'north@example.test',
+      opensAt: '10:00',
+      closesAt: '20:00',
+    });
+
+    const cleared = await fixture.owner.agent
+      .patch(branchPath(fixture.organizationId, north.id))
+      .send({ address: null, phone: null, email: null, opensAt: null, closesAt: null })
+      .expect(200);
+    expect(branchEnvelopeSchema.parse(cleared.body).data).toMatchObject({
+      address: null,
+      phone: null,
+      email: null,
+      opensAt: null,
+      closesAt: null,
+    });
+
+    const auditEntries = await fixture.owner.agent
+      .get(`/api/v1/orgs/${fixture.organizationId}/audit-logs?action=branch.updated&pageSize=100`)
+      .expect(200);
+    const entries = auditLogsEnvelopeSchema.parse(auditEntries.body).data;
+    expect(entries).toHaveLength(2);
+    expect(entries[1]).toMatchObject({
+      targetId: north.id,
+      metadata: {
+        changedFields: ['phone', 'email', 'opensAt', 'closesAt'],
+        phone: '+91 44 4000 2999',
+        email: 'north@example.test',
+        opensAt: '10:00',
+        closesAt: '20:00',
+      },
+    });
+    expect(entries[0]?.metadata).toMatchObject({
+      changedFields: ['address', 'phone', 'email', 'opensAt', 'closesAt'],
+      address: null,
+      phone: null,
+      email: null,
+      opensAt: null,
+      closesAt: null,
+    });
+
+    await fixture.owner.agent
+      .patch(branchPath(fixture.organizationId, north.id))
+      .send({ opensAt: '08:00' })
+      .expect(400);
+    await fixture.owner.agent
+      .patch(branchPath(fixture.organizationId, north.id))
+      .send({ opensAt: '09:00', closesAt: '09:00' })
+      .expect(400);
+    await fixture.owner.agent
+      .patch(branchPath(fixture.organizationId, north.id))
+      .send({ opensAt: '9:00', closesAt: '17:00' })
+      .expect(400);
+    await fixture.owner.agent
+      .patch(branchPath(fixture.organizationId, north.id))
+      .send({ email: 'not-an-email' })
+      .expect(400);
+    await fixture.owner.agent
+      .patch(branchPath(fixture.organizationId, north.id))
+      .send({ phone: 'call the store' })
+      .expect(400);
+    await fixture.owner.agent
+      .post(`/api/v1/orgs/${fixture.organizationId}/branches`)
+      .send({ name: 'Mylapore', code: 'SOUTH', opensAt: '09:00' })
+      .expect(400);
+    await fixture.owner.agent
+      .post(`/api/v1/orgs/${fixture.organizationId}/branches`)
+      .send({ name: 'Mylapore', code: 'SOUTH', opensAt: '09:00', closesAt: '09:00' })
+      .expect(400);
+  });
+
   it('deactivates and reactivates branches while keeping at least one active', async () => {
     const fixture = await createBranchFixture();
     const main = await getBranch(fixture.owner.agent, fixture.organizationId, 'MAIN');

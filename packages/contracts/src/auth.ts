@@ -92,21 +92,78 @@ export const branchCodeSchema = z
   .max(16, 'Branch code must be at most 16 characters.')
   .regex(/^[A-Z0-9]+$/, 'Branch code may contain letters and numbers only.');
 
+const branchAddressSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a branch address.')
+  .max(500, 'Branch address must be at most 500 characters.')
+  .nullable();
+
+const branchPhoneSchema = z
+  .string()
+  .trim()
+  .min(6, 'Branch phone must be at least 6 characters.')
+  .max(32, 'Branch phone must be at most 32 characters.')
+  .regex(/^[0-9+()\-\s]+$/, 'Branch phone may contain digits, spaces, and + ( ) - only.')
+  .nullable();
+
+const branchTimeSchema = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time such as 09:00.')
+  .nullable();
+
+function operatingHoursAreComplete(value: {
+  opensAt?: string | null | undefined;
+  closesAt?: string | null | undefined;
+}): boolean {
+  return (value.opensAt != null) === (value.closesAt != null);
+}
+
+function operatingHoursAreDistinct(value: {
+  opensAt?: string | null | undefined;
+  closesAt?: string | null | undefined;
+}): boolean {
+  return value.opensAt == null || value.closesAt == null || value.opensAt !== value.closesAt;
+}
+
 export const createBranchRequestSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
     code: branchCodeSchema,
+    address: branchAddressSchema.optional(),
+    phone: branchPhoneSchema.optional(),
+    email: emailSchema.nullable().optional(),
+    opensAt: branchTimeSchema.optional(),
+    closesAt: branchTimeSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(operatingHoursAreComplete, {
+    path: ['closesAt'],
+    message: 'Provide both opening and closing times, or neither.',
+  })
+  .refine(operatingHoursAreDistinct, {
+    path: ['closesAt'],
+    message: 'Opening and closing times must be different.',
+  });
 
 export const updateBranchRequestSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
     isActive: z.boolean().optional(),
+    address: branchAddressSchema.optional(),
+    phone: branchPhoneSchema.optional(),
+    email: emailSchema.nullable().optional(),
+    opensAt: branchTimeSchema.optional(),
+    closesAt: branchTimeSchema.optional(),
   })
   .strict()
-  .refine((value) => value.name !== undefined || value.isActive !== undefined, {
-    message: 'Provide a name or an active status to update.',
+  .refine((value) => Object.values(value).some((field) => field !== undefined), {
+    message: 'Provide at least one branch field to update.',
+  })
+  .refine(operatingHoursAreDistinct, {
+    path: ['closesAt'],
+    message: 'Opening and closing times must be different.',
   });
 
 export const userSchema = z.object({
@@ -154,6 +211,11 @@ export const branchSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   code: z.string(),
+  address: z.string().nullable(),
+  phone: z.string().nullable(),
+  email: z.email().nullable(),
+  opensAt: branchTimeSchema,
+  closesAt: branchTimeSchema,
   isActive: z.boolean(),
   createdAt: z.iso.datetime(),
 });

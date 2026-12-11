@@ -42,6 +42,11 @@ interface SeedUser {
 interface SeedBranch {
   name: string;
   code: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  opensAt?: string;
+  closesAt?: string;
 }
 
 interface SeedProduct {
@@ -107,8 +112,24 @@ const organizations: SeedOrganization[] = [
       { email: 'cashier@riverside.test', displayName: 'Divya Prakash', roleKey: 'cashier' },
     ],
     branches: [
-      { name: 'T. Nagar Flagship', code: 'MAIN' },
-      { name: 'Adyar', code: 'NORTH' },
+      {
+        name: 'T. Nagar Flagship',
+        code: 'MAIN',
+        address: '12 Venkatnarayana Road, T. Nagar, Chennai, Tamil Nadu 600017',
+        phone: '+91 44 4000 1000',
+        email: 'main@kaverifresh.test',
+        opensAt: '08:00',
+        closesAt: '22:00',
+      },
+      {
+        name: 'Adyar',
+        code: 'NORTH',
+        address: '45 Sardar Patel Road, Adyar, Chennai, Tamil Nadu 600020',
+        phone: '+91 44 4000 2000',
+        email: 'adyar@kaverifresh.test',
+        opensAt: '09:00',
+        closesAt: '21:00',
+      },
     ],
     customers: [
       {
@@ -521,11 +542,24 @@ async function seed(): Promise<void> {
             code: branch.code,
           },
         },
-        update: { name: branch.name, isActive: true },
+        update: {
+          name: branch.name,
+          isActive: true,
+          address: branch.address ?? null,
+          phone: branch.phone ?? null,
+          email: branch.email ?? null,
+          opensAt: branch.opensAt ?? null,
+          closesAt: branch.closesAt ?? null,
+        },
         create: {
           organizationId: createdOrganization.id,
           name: branch.name,
           code: branch.code,
+          address: branch.address ?? null,
+          phone: branch.phone ?? null,
+          email: branch.email ?? null,
+          opensAt: branch.opensAt ?? null,
+          closesAt: branch.closesAt ?? null,
         },
         select: { id: true },
       });

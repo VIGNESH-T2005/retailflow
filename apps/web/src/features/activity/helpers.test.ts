@@ -11,6 +11,7 @@ import {
 describe('activity helpers', () => {
   it('labels known audit actions and humanizes unknown ones', () => {
     expect(auditActionLabel('membership.added')).toBe('Team member added');
+    expect(auditActionLabel('branch.updated')).toBe('Branch updated');
     expect(auditActionLabel('branch.deactivated')).toBe('Branch deactivated');
     expect(auditActionLabel('stock_count.posted')).toBe('Stock count posted');
     expect(auditActionLabel('custom.event_name')).toBe('Custom event name');

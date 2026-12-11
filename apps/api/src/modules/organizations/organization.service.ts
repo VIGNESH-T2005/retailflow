@@ -111,6 +111,11 @@ function toBranch(row: BranchRow): Branch {
     id: row.id,
     name: row.name,
     code: row.code,
+    address: row.address,
+    phone: row.phone,
+    email: row.email,
+    opensAt: row.opensAt,
+    closesAt: row.closesAt,
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),
   };
@@ -384,6 +389,11 @@ export async function addBranch(
         organizationId: tenant.organizationId,
         name: input.name,
         code: input.code,
+        address: input.address ?? null,
+        phone: input.phone ?? null,
+        email: input.email ?? null,
+        opensAt: input.opensAt ?? null,
+        closesAt: input.closesAt ?? null,
       });
 
       await recordAudit(transaction, {
@@ -429,9 +439,29 @@ export async function updateBranch(
     }
 
     const nameChanged = input.name !== undefined && input.name !== branch.name;
+    const addressChanged = input.address !== undefined && input.address !== branch.address;
+    const phoneChanged = input.phone !== undefined && input.phone !== branch.phone;
+    const emailChanged = input.email !== undefined && input.email !== branch.email;
+    const opensAtChanged = input.opensAt !== undefined && input.opensAt !== branch.opensAt;
+    const closesAtChanged = input.closesAt !== undefined && input.closesAt !== branch.closesAt;
+    const hoursChanged = opensAtChanged || closesAtChanged;
+    const profileChanged = addressChanged || phoneChanged || emailChanged || hoursChanged;
     const statusChanged = input.isActive !== undefined && input.isActive !== branch.isActive;
 
-    if (!nameChanged && !statusChanged) {
+    const nextOpensAt = input.opensAt !== undefined ? input.opensAt : branch.opensAt;
+    const nextClosesAt = input.closesAt !== undefined ? input.closesAt : branch.closesAt;
+    if ((nextOpensAt === null) !== (nextClosesAt === null)) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Provide both opening and closing times, or neither.',
+      );
+    }
+    if (nextOpensAt !== null && nextClosesAt !== null && nextOpensAt === nextClosesAt) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Opening and closing times must be different.');
+    }
+
+    if (!nameChanged && !profileChanged && !statusChanged) {
       return toBranch(branch);
     }
 
@@ -447,9 +477,32 @@ export async function updateBranch(
       }
     }
 
-    const changes: { name?: string; isActive?: boolean } = {};
+    const changes: {
+      name?: string;
+      address?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      opensAt?: string | null;
+      closesAt?: string | null;
+      isActive?: boolean;
+    } = {};
     if (nameChanged && input.name !== undefined) {
       changes.name = input.name;
+    }
+    if (addressChanged && input.address !== undefined) {
+      changes.address = input.address;
+    }
+    if (phoneChanged && input.phone !== undefined) {
+      changes.phone = input.phone;
+    }
+    if (emailChanged && input.email !== undefined) {
+      changes.email = input.email;
+    }
+    if (opensAtChanged && input.opensAt !== undefined) {
+      changes.opensAt = input.opensAt;
+    }
+    if (closesAtChanged && input.closesAt !== undefined) {
+      changes.closesAt = input.closesAt;
     }
     if (statusChanged && input.isActive !== undefined) {
       changes.isActive = input.isActive;
@@ -457,14 +510,29 @@ export async function updateBranch(
 
     const updated = await updateBranchRecord(transaction, tenant.organizationId, branchId, changes);
 
-    if (nameChanged) {
+    if (nameChanged || profileChanged) {
+      const changedFields = [
+        ...(nameChanged ? ['name'] : []),
+        ...(addressChanged ? ['address'] : []),
+        ...(phoneChanged ? ['phone'] : []),
+        ...(emailChanged ? ['email'] : []),
+        ...(hoursChanged ? ['opensAt', 'closesAt'] : []),
+      ];
+
       await recordAudit(transaction, {
         action: AUDIT_ACTIONS.BRANCH_UPDATED,
         organizationId: tenant.organizationId,
         actorUserId,
         targetType: 'branch',
         targetId: branchId,
-        metadata: { previousName: branch.name, name: updated.name },
+        metadata: {
+          changedFields,
+          ...(nameChanged ? { previousName: branch.name, name: updated.name } : {}),
+          ...(addressChanged ? { address: updated.address } : {}),
+          ...(phoneChanged ? { phone: updated.phone } : {}),
+          ...(emailChanged ? { email: updated.email } : {}),
+          ...(hoursChanged ? { opensAt: updated.opensAt, closesAt: updated.closesAt } : {}),
+        },
         ...auditFields(metadata),
       });
     }

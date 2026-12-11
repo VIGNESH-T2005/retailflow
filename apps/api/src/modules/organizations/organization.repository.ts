@@ -155,14 +155,37 @@ export function findBranchByCode(database: DatabaseClient, organizationId: strin
 
 export function createBranch(
   database: DatabaseClient,
-  input: { organizationId: string; name: string; code: string },
+  input: {
+    organizationId: string;
+    name: string;
+    code: string;
+    address?: string | null | undefined;
+    phone?: string | null | undefined;
+    email?: string | null | undefined;
+    opensAt?: string | null | undefined;
+    closesAt?: string | null | undefined;
+  },
 ) {
   return database.branch.create({
-    data: input,
+    data: {
+      organizationId: input.organizationId,
+      name: input.name,
+      code: input.code,
+      address: input.address ?? null,
+      phone: input.phone ?? null,
+      email: input.email ?? null,
+      opensAt: input.opensAt ?? null,
+      closesAt: input.closesAt ?? null,
+    },
     select: {
       id: true,
       name: true,
       code: true,
+      address: true,
+      phone: true,
+      email: true,
+      opensAt: true,
+      closesAt: true,
       isActive: true,
       createdAt: true,
     },
@@ -176,6 +199,11 @@ export function listBranches(database: DatabaseClient, organizationId: string) {
       id: true,
       name: true,
       code: true,
+      address: true,
+      phone: true,
+      email: true,
+      opensAt: true,
+      closesAt: true,
       isActive: true,
       createdAt: true,
     },
@@ -190,6 +218,11 @@ export function findBranchById(database: DatabaseClient, organizationId: string,
       id: true,
       name: true,
       code: true,
+      address: true,
+      phone: true,
+      email: true,
+      opensAt: true,
+      closesAt: true,
       isActive: true,
       createdAt: true,
     },
@@ -200,18 +233,36 @@ export function updateBranch(
   database: DatabaseClient,
   organizationId: string,
   branchId: string,
-  input: { name?: string | undefined; isActive?: boolean | undefined },
+  input: {
+    name?: string | undefined;
+    address?: string | null | undefined;
+    phone?: string | null | undefined;
+    email?: string | null | undefined;
+    opensAt?: string | null | undefined;
+    closesAt?: string | null | undefined;
+    isActive?: boolean | undefined;
+  },
 ) {
   return database.branch.update({
     where: { organizationId_id: { organizationId, id: branchId } },
     data: {
       ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.address !== undefined ? { address: input.address } : {}),
+      ...(input.phone !== undefined ? { phone: input.phone } : {}),
+      ...(input.email !== undefined ? { email: input.email } : {}),
+      ...(input.opensAt !== undefined ? { opensAt: input.opensAt } : {}),
+      ...(input.closesAt !== undefined ? { closesAt: input.closesAt } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
     },
     select: {
       id: true,
       name: true,
       code: true,
+      address: true,
+      phone: true,
+      email: true,
+      opensAt: true,
+      closesAt: true,
       isActive: true,
       createdAt: true,
     },

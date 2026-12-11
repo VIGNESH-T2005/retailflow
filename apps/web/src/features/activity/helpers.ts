@@ -10,7 +10,7 @@ export const auditActionLabels: Record<string, string> = {
   'membership.role_changed': 'Team member role changed',
   'membership.removed': 'Team member removed',
   'branch.created': 'Branch created',
-  'branch.updated': 'Branch renamed',
+  'branch.updated': 'Branch updated',
   'branch.deactivated': 'Branch deactivated',
   'branch.reactivated': 'Branch reactivated',
   'category.created': 'Category created',
