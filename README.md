@@ -3,15 +3,15 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 12: team administration and the audit trail**.
+This repository is currently at **Phase 13: branch administration and activation controls**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
 payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
 purchase returns, sale returns, refunds, credit notes, same-day sale voids, exchanges, the business
 settings screen, the overview dashboard, the day report, tender and GST reconciliation, append-only
-day closes, CSV exports, team administration, the audit activity log, catalog and inventory
-administration, the customer directory, and their tests are implemented.
+day closes, CSV exports, team administration, the audit activity log, branch administration,
+catalog and inventory administration, the customer directory, and their tests are implemented.
 
 ## What is included
 
@@ -33,6 +33,10 @@ administration, the customer directory, and their tests are implemented.
   outcome, and business-date filters, actor and target context, and a details dialog with metadata,
   request ID, IP address, and user agent. The endpoint requires `audit:read`; owners and
   administrators hold it, while managers and cashiers are denied.
+- A `/branches` screen for the store directory: summary counts, name/code search, active and inactive
+  filters, branch creation, inline renaming, and guarded deactivation or reactivation. Reading
+  requires `branch:read`; changes require `branch:manage`, and the last active branch cannot be
+  deactivated. Every change is recorded in the audit trail.
 - Categories and products with normalized unique SKUs and barcodes, soft archiving, decimal prices,
   and validated tax and unit metadata.
 - Branch inventory provisioned automatically, an append-only stock ledger, transactional stock
@@ -334,6 +338,7 @@ Sessions are revoked on logout, absolute expiry, inactivity expiry, or account d
 | `DELETE` | `/api/v1/orgs/:orgId/members/:membership` | `member:manage`     |
 | `GET`    | `/api/v1/orgs/:orgId/branches`            | `branch:read`       |
 | `POST`   | `/api/v1/orgs/:orgId/branches`            | `branch:manage`     |
+| `PATCH`  | `/api/v1/orgs/:orgId/branches/:branchId`  | `branch:manage`     |
 | `GET`    | `/api/v1/orgs/:orgId/roles`               | `role:read`         |
 | `GET`    | `/api/v1/orgs/:orgId/audit-logs`          | `audit:read`        |
 
@@ -364,6 +369,20 @@ filters are `q` (case-insensitive action, target type, target ID, actor name, or
 dates in `YYYY-MM-DD` form. Dates are interpreted as business days in the organization timezone and
 are validated so the start cannot follow the end. There is no write endpoint; audit entries are
 created inside the transactions they describe and remain immutable.
+
+### Branch administration
+
+`POST /api/v1/orgs/:orgId/branches` creates a branch with a normalized, organization-unique code and
+provisions its inventory levels for every product. `PATCH /api/v1/orgs/:orgId/branches/:branchId`
+renames a branch or changes its active status; codes are permanent because transfers, counts, sales,
+and reports reference them. Branches are never deleted, so history stays intact.
+
+Deactivation blocks new sales, transfers, counts, purchase orders, and report selections at the
+branch, while existing documents remain readable. The API rejects deactivating the last active
+branch and serializes concurrent deactivations, so an organization always keeps at least one usable
+branch. Renames and status changes write `branch.updated`, `branch.deactivated`, or
+`branch.reactivated` audit entries inside the same transaction. Reads require `branch:read`;
+mutations require `branch:manage`, and foreign-tenant branch IDs return `404`.
 
 ### Product catalog
 
@@ -830,9 +849,9 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 `retailflow_test` on `localhost:5432`) before running. The web workspace also runs fast Vitest unit
 tests for INR and date formatting, GST receipt splitting, dashboard day and total helpers, report
 business-date, variance, and total helpers, stock transfer item validation, stock count product and
-quantity validation, team role/assignability helpers, membership filtering and initials, and audit
-action labels, categories, outcomes, and metadata formatting. Those tests need no database or
-browser. The integration suites verify:
+quantity validation, team role/assignability helpers, membership filtering and initials, branch
+search, code normalization, form validation, and audit action labels, categories, outcomes, and
+metadata formatting. Those tests need no database or browser. The integration suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -887,6 +906,9 @@ browser. The integration suites verify:
 - Audit-log ordering and pagination metadata, action/actor/outcome/search filters, business-date
   ranges and invalid-range rejection, owner access, manager and cashier denial, and cross-tenant
   isolation.
+- Branch renaming and activation, last-active-branch protection, serialized concurrent
+  deactivations, branch audit entries, normalized create codes, permission boundaries, and
+  cross-tenant isolation.
 
 ## Quality gates
 
@@ -901,9 +923,9 @@ malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, in
 transfers, physical stock counts, POS calculation, checkout concurrency, invoice preservation,
 purchasing, receiving, supplier invoices, purchase returns, sale returns, refund allocation,
 approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
-reconciliation, day closes, CSV exports, team administration, audit-log filtering, cross-tenant
-isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
-cleanly with strict TypeScript and zero lint warnings.
+reconciliation, day closes, CSV exports, team administration, branch administration, audit-log
+filtering, cross-tenant isolation, Indian formatting, GST receipt splits, and dashboard helpers. The
+workspace also builds cleanly with strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -914,6 +936,8 @@ Not implemented yet, by design:
 - Custom roles beyond the fixed system role catalog.
 - Audit-log export and configurable retention. The activity screen is read-only and paginated.
 - Branch-scoped membership assignments and per-branch authorization.
+- Branch contact details, addresses, operating hours, and permanent deletion. Branches can be renamed
+  and deactivated, but not deleted.
 - Product images, variants, bundles, partial transfer receipts, and cycle-count scheduling.
 - Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
