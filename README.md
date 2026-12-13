@@ -3,12 +3,13 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 15: customer store credit**.
+This repository is currently at **Phase 16: supplier payments and payables**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
 payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
-purchase returns, sale returns, refunds, credit notes, store credit, same-day sale voids, exchanges,
+purchase returns, supplier payments, payables, sale returns, refunds, credit notes, store credit,
+same-day sale voids, exchanges,
 the business settings screen, the overview dashboard, the day report, tender and GST reconciliation,
 append-only day closes, CSV exports, team administration, the audit activity log, branch
 administration, branch profiles and operating hours, catalog and inventory administration, the
@@ -136,6 +137,12 @@ customer directory, and their tests are implemented.
   protection, and commit-time over-invoice validation.
 - Idempotent purchase returns that reduce stock through `RETURN` movements, enforce returnable
   quantities, and reject returns that would drive stock negative.
+- Supplier payments allocated against one or more invoices, derived payable balances with `OPEN`,
+  `PARTIALLY_PAID`, `OVERDUE`, and `PAID` statuses, overdue ageing in the organization timezone, and
+  append-only voids that restore invoice balances without editing history.
+- A `/payables` screen with outstanding and overdue summary tiles, invoice search, status and supplier
+  filters, per-invoice payment allocation, recent payment history, and permission-aware record and
+  void actions.
 - Supplier, purchase-order, invoice-history, and return-history web screens with role-aware actions.
 - Runtime-validated API contracts shared by the client and server with Zod.
 - A warm Indian retail visual system: deep banana-leaf green, terracotta, marigold, ivory and
@@ -169,8 +176,8 @@ manager, and cashier accounts, catalog products, opening stock, customers, suppl
 order, and India-ready GST settings. It refuses to run when `NODE_ENV=production`.
 
 Open http://localhost:5173, sign in with a seeded account such as `owner@riverside.test`, and choose
-**Point of sale**, **Returns & refunds**, **Reports & reconciliation**, **Suppliers**, or **Purchase
-orders**. The password is the `SEED_PASSWORD` value you configured.
+**Point of sale**, **Returns & refunds**, **Reports & reconciliation**, **Suppliers**, **Purchase
+orders**, or **Payables**. The password is the `SEED_PASSWORD` value you configured.
 
 On Windows PowerShell, copy the environment file with:
 
@@ -605,6 +612,38 @@ reason `PURCHASE_RETURN`, and updates returned counters. Returns that would driv
 fail with `409 CONFLICT` and an `INSUFFICIENT_STOCK` detail. Purchase documents and all stock
 movements are append-only; mutable status transitions are the only updates.
 
+### Supplier payments and payables
+
+| Method | Endpoint                                                        | Required permission |
+| ------ | --------------------------------------------------------------- | ------------------- |
+| `GET`  | `/api/v1/orgs/:orgId/payables`                                  | `purchase:read`     |
+| `GET`  | `/api/v1/orgs/:orgId/supplier-payments`                         | `purchase:read`     |
+| `GET`  | `/api/v1/orgs/:orgId/supplier-payments/:supplierPaymentId`      | `purchase:read`     |
+| `POST` | `/api/v1/orgs/:orgId/supplier-payments`                         | `supplier:pay`      |
+| `POST` | `/api/v1/orgs/:orgId/supplier-payments/:supplierPaymentId/void` | `supplier:pay`      |
+
+Payables are derived from supplier invoices: `amountPaid` is the sum of non-voided allocations and
+`balanceDue` is the invoice total minus that amount, clamped at zero. Payables and their summary are
+scoped to the organization currency so totals never mix currencies. Statuses are `PAID` when the
+balance is zero, `OVERDUE` when a due date has passed in the organization timezone, `PARTIALLY_PAID`
+when some money has been allocated, and `OPEN` otherwise. The list accepts `page`, `pageSize`,
+`status` (`OUTSTANDING`, `OVERDUE`, or `PAID`), `supplierId`, and `q` (invoice number or supplier
+name), and returns summary totals for the filtered set.
+
+Recording a payment requires a unique `Idempotency-Key` header and a payment date, method (`CASH`,
+`UPI`, `BANK_TRANSFER`, `CHEQUE`, or `CARD`), optional reference and notes, and one or more
+allocations to invoices for the same supplier. The payment total is derived from the allocations.
+Invoices are locked in id order, and the API rejects allocations that exceed the outstanding balance
+with `409 CONFLICT` and an `EXCEEDS_INVOICE_BALANCE` detail, future payment dates with `422`, and
+mixed currencies. Payments use the `PAY-000001` sequence; replaying the same key returns the original
+payment with `Idempotent-Replay: true`, while a changed payload returns `409 CONFLICT`.
+
+Payments, allocations, and voids are append-only financial history enforced by database triggers.
+Voiding requires an `Idempotency-Key`, a reason of 3–500 characters, and records a separate
+`SupplierPaymentVoid` row; the original payment and allocations remain, the payable balance is
+restored, and the payment list reports status `VOIDED`. Owners, administrators, and managers receive
+`supplier:pay` by default; cashiers can neither read payables nor record payments.
+
 ### POS checkout and sales
 
 | Method | Endpoint                                            | Required permission |
@@ -843,7 +882,10 @@ branch-profiles migration adds optional branch contact details and operating hou
 checks. The customer-store-credit migration adds the `STORE_CREDIT` payment method, the refund
 destination enum and column, the store-credit ledger with tenant-safe composite keys, and the derived
 balance indexes; follow-up migrations allow store-credit refunds beside the original tender and make
-credit entries append-only.
+credit entries append-only. The supplier-payments migration adds the payment method enum, the
+`PAY-000001` sequence, supplier payments, invoice allocations, void records, tenant-safe composite
+foreign keys, positive-amount checks, payable due-date indexes, and append-only triggers; a follow-up
+data migration grants `supplier:pay` to owner, admin, and manager roles in existing organizations.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -949,6 +991,10 @@ metadata formatting. Those tests need no database or browser. The integration su
 - Store-credit issuance from returns, redemption at checkout with balance locking and insufficient
   credit rejection, void restoration, derived customer balances, ledger history, append-only ledger
   guards, and cross-tenant isolation.
+- Supplier payment recording against partial and full invoice balances, multi-invoice allocation,
+  overpayment rejection, payable summary and overdue ageing, payment idempotent replay, void
+  restoration, append-only payment guards, concurrent payment serialization, permission boundaries,
+  and cross-tenant isolation.
 
 ## Quality gates
 
@@ -961,7 +1007,8 @@ npm run verify
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, inter-branch stock
 transfers, physical stock counts, POS calculation, checkout concurrency, invoice preservation,
-purchasing, receiving, supplier invoices, purchase returns, sale returns, refund allocation,
+purchasing, receiving, supplier invoices, purchase returns, supplier payments, payables, sale returns,
+refund allocation,
 approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
 reconciliation, day closes, CSV exports, team administration, branch administration, branch
 profiles and operating hours, store credit issuance and redemption, audit-log filtering, cross-tenant
@@ -983,9 +1030,12 @@ Not implemented yet, by design:
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
 - Scheduled report delivery, custom report builders, and analytics beyond the day report, GST and
   tender reconciliation, CSV exports, and the overview dashboard.
+- Partial supplier payment voids or payment editing. A payment is voided in full with a reason and
+  re-entered if needed.
 
 Sales, payments, invoices, refunds, credit notes, void and exchange documents, stock transfers, stock
-counts, stock movements, and customer credit entries are intentionally append-only. Purchase documents
-are also append-only apart from their explicit status and received/returned counters. Completed sales
+counts, stock movements, customer credit entries, and supplier payments, allocations, and voids are
+intentionally append-only. Purchase documents are also append-only apart from their explicit status
+and received/returned counters. Completed sales
 are never edited by a return or a void: the return, refunds, credit notes, void, replacement sale,
 stock movements, customer credit entries, and audit entries form linked reversal and exchange trails.
