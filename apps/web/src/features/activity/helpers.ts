@@ -32,6 +32,8 @@ export const auditActionLabels: Record<string, string> = {
   'purchase_order.cancelled': 'Purchase order cancelled',
   'purchase.received': 'Goods received',
   'supplier_invoice.created': 'Supplier invoice recorded',
+  'supplier_payment.recorded': 'Supplier payment recorded',
+  'supplier_payment.voided': 'Supplier payment voided',
   'purchase.returned': 'Purchase returned',
   'sale.return_requested': 'Return requested',
   'sale.return_completed': 'Return completed',

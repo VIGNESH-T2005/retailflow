@@ -33,6 +33,8 @@ export const AUDIT_ACTIONS = {
   PURCHASE_RECEIVED: 'purchase.received',
   SUPPLIER_INVOICE_CREATED: 'supplier_invoice.created',
   PURCHASE_RETURNED: 'purchase.returned',
+  SUPPLIER_PAYMENT_RECORDED: 'supplier_payment.recorded',
+  SUPPLIER_PAYMENT_VOIDED: 'supplier_payment.voided',
   SALE_RETURN_REQUESTED: 'sale.return_requested',
   SALE_RETURN_COMPLETED: 'sale.return_completed',
   SALE_RETURN_REJECTED: 'sale.return_rejected',

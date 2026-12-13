@@ -24,6 +24,7 @@ import {
   supplierInvoiceRouter,
 } from '../purchasing/purchase-history.routes.js';
 import { purchaseRouter } from '../purchasing/purchase.routes.js';
+import { payableRouter, supplierPaymentRouter } from '../payables/payables.routes.js';
 import { posRouter } from '../sales/pos.routes.js';
 import { saleReturnRouter } from '../sales/sale-return.routes.js';
 import { saleRouter } from '../sales/sale.routes.js';
@@ -99,6 +100,8 @@ organizationRouter.use('/:orgId/tax-settings', taxSettingRouter);
 organizationRouter.use('/:orgId/purchases', purchaseRouter);
 organizationRouter.use('/:orgId/purchase-invoices', supplierInvoiceRouter);
 organizationRouter.use('/:orgId/purchase-returns', purchaseReturnRouter);
+organizationRouter.use('/:orgId/payables', payableRouter);
+organizationRouter.use('/:orgId/supplier-payments', supplierPaymentRouter);
 organizationRouter.use('/:orgId/sales', saleRouter);
 organizationRouter.use('/:orgId/returns', saleReturnRouter);
 organizationRouter.use('/:orgId/reports', reportRouter);

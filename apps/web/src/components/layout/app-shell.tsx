@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock3,
+  HandCoins,
   History,
   LayoutDashboard,
   LogOut,
@@ -78,6 +79,7 @@ const navigationGroups: NavigationGroup[] = [
       { to: '/purchases', label: 'Purchase orders', icon: ShoppingCart },
       { to: '/suppliers', label: 'Suppliers', icon: Truck },
       { to: '/purchase-history', label: 'Purchase history', icon: ReceiptText },
+      { to: '/payables', label: 'Payables', icon: HandCoins, permission: 'purchase:read' },
       { to: '/returns', label: 'Returns & refunds', icon: RotateCcw, permission: 'sale:create' },
       {
         to: '/reports',

@@ -134,6 +134,14 @@ enum CustomerCreditEntryType {
   RESTORE
 }
 
+enum SupplierPaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CARD
+}
+
 enum CreditNoteStatus {
   ISSUED
 }
@@ -197,36 +205,39 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches              Branch[]
-  memberships           Membership[]
-  roles                 Role[]
-  categories            Category[]
-  products              Product[]
-  inventoryLevels       InventoryLevel[]
-  stockMovements        StockMovement[]
-  customers             Customer[]
-  taxSetting            TaxSetting?
-  sales                 Sale[]
-  payments              Payment[]
-  invoices              Invoice[]
-  saleReturns           SaleReturn[]
-  saleVoids             SaleVoid[]
-  saleExchanges         SaleExchange[]
-  refunds               Refund[]
-  creditNotes           CreditNote[]
-  suppliers             Supplier[]
-  purchaseOrders        PurchaseOrder[]
-  purchaseReceipts      PurchaseReceipt[]
-  supplierInvoices      SupplierInvoice[]
-  purchaseReturns       PurchaseReturn[]
-  purchaseSequence      PurchaseSequence?
-  stockTransfers        StockTransfer[]
-  transferSequence      StockTransferSequence?
-  stockCounts           StockCount[]
-  stockCountSequence    StockCountSequence?
-  dayCloses             DayClose[]
-  customerCreditEntries CustomerCreditEntry[]
-  auditLogs             AuditLog[]
+  branches                   Branch[]
+  memberships                Membership[]
+  roles                      Role[]
+  categories                 Category[]
+  products                   Product[]
+  inventoryLevels            InventoryLevel[]
+  stockMovements             StockMovement[]
+  customers                  Customer[]
+  taxSetting                 TaxSetting?
+  sales                      Sale[]
+  payments                   Payment[]
+  invoices                   Invoice[]
+  saleReturns                SaleReturn[]
+  saleVoids                  SaleVoid[]
+  saleExchanges              SaleExchange[]
+  refunds                    Refund[]
+  creditNotes                CreditNote[]
+  suppliers                  Supplier[]
+  purchaseOrders             PurchaseOrder[]
+  purchaseReceipts           PurchaseReceipt[]
+  supplierInvoices           SupplierInvoice[]
+  purchaseReturns            PurchaseReturn[]
+  supplierPayments           SupplierPayment[]
+  supplierPaymentVoids       SupplierPaymentVoid[]
+  supplierPaymentAllocations SupplierPaymentAllocation[]
+  purchaseSequence           PurchaseSequence?
+  stockTransfers             StockTransfer[]
+  transferSequence           StockTransferSequence?
+  stockCounts                StockCount[]
+  stockCountSequence         StockCountSequence?
+  dayCloses                  DayClose[]
+  customerCreditEntries      CustomerCreditEntry[]
+  auditLogs                  AuditLog[]
 
   @@map("organizations")
 }
@@ -999,6 +1010,7 @@ model Supplier {
   purchaseReceipts PurchaseReceipt[]
   supplierInvoices SupplierInvoice[]
   purchaseReturns  PurchaseReturn[]
+  supplierPayments SupplierPayment[]
 
   @@unique([organizationId, nameKey])
   @@unique([organizationId, id])
@@ -1011,6 +1023,7 @@ model PurchaseSequence {
   lastOrderNumber   Int      @default(0) @map("last_order_number")
   lastReceiptNumber Int      @default(0) @map("last_receipt_number")
   lastReturnNumber  Int      @default(0) @map("last_return_number")
+  lastPaymentNumber Int      @default(0) @map("last_payment_number")
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1152,16 +1165,19 @@ model SupplierInvoice {
   createdByUserId       String    @map("created_by_user_id") @db.Uuid
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  purchaseOrder PurchaseOrder         @relation(fields: [organizationId, purchaseOrderId, supplierId], references: [organizationId, id, supplierId], onDelete: Restrict)
-  supplier      Supplier              @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
-  createdBy     User                  @relation("SupplierInvoiceCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  items         SupplierInvoiceItem[]
+  organization       Organization                @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  purchaseOrder      PurchaseOrder               @relation(fields: [organizationId, purchaseOrderId, supplierId], references: [organizationId, id, supplierId], onDelete: Restrict)
+  supplier           Supplier                    @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  createdBy          User                        @relation("SupplierInvoiceCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  items              SupplierInvoiceItem[]
+  paymentAllocations SupplierPaymentAllocation[]
 
   @@unique([organizationId, supplierId, supplierInvoiceNumber])
   @@unique([organizationId, id])
+  @@unique([organizationId, id, supplierId])
   @@index([organizationId, purchaseOrderId, createdAt])
   @@index([organizationId, createdAt])
+  @@index([organizationId, supplierId, dueDate])
   @@map("supplier_invoices")
 }
 
@@ -1185,6 +1201,79 @@ model SupplierInvoiceItem {
   @@unique([organizationId, supplierInvoiceId, purchaseOrderItemId])
   @@index([organizationId, purchaseOrderItemId])
   @@map("supplier_invoice_items")
+}
+
+model SupplierPayment {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @map("organization_id") @db.Uuid
+  supplierId      String                @map("supplier_id") @db.Uuid
+  paymentNumber   String                @map("payment_number") @db.VarChar(32)
+  sequence        Int
+  paymentDate     DateTime              @map("payment_date") @db.Date
+  method          SupplierPaymentMethod
+  reference       String?               @db.VarChar(120)
+  notes           String?               @db.VarChar(500)
+  currency        String                @db.Char(3)
+  amount          Decimal               @db.Decimal(14, 4)
+  idempotencyKey  String                @map("idempotency_key") @db.VarChar(128)
+  requestHash     String                @map("request_hash") @db.Char(64)
+  createdByUserId String                @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization                @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  supplier     Supplier                    @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    User                        @relation("SupplierPaymentCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  allocations  SupplierPaymentAllocation[]
+  voidRecord   SupplierPaymentVoid?
+
+  @@unique([organizationId, paymentNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, id])
+  @@unique([organizationId, id, supplierId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, supplierId, paymentDate])
+  @@map("supplier_payments")
+}
+
+model SupplierPaymentAllocation {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  supplierPaymentId String   @map("supplier_payment_id") @db.Uuid
+  supplierInvoiceId String   @map("supplier_invoice_id") @db.Uuid
+  supplierId        String   @map("supplier_id") @db.Uuid
+  amount            Decimal  @db.Decimal(14, 4)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  supplierPayment SupplierPayment @relation(fields: [organizationId, supplierPaymentId, supplierId], references: [organizationId, id, supplierId], onDelete: Restrict)
+  supplierInvoice SupplierInvoice @relation(fields: [organizationId, supplierInvoiceId, supplierId], references: [organizationId, id, supplierId], onDelete: Restrict)
+
+  @@unique([organizationId, supplierPaymentId, supplierInvoiceId])
+  @@index([organizationId, supplierInvoiceId])
+  @@index([organizationId, supplierId])
+  @@map("supplier_payment_allocations")
+}
+
+model SupplierPaymentVoid {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  supplierPaymentId String   @map("supplier_payment_id") @db.Uuid
+  reason            String   @db.VarChar(500)
+  idempotencyKey    String   @map("idempotency_key") @db.VarChar(128)
+  requestHash       String   @map("request_hash") @db.Char(64)
+  voidedByUserId    String   @map("voided_by_user_id") @db.Uuid
+  voidedAt          DateTime @map("voided_at") @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  supplierPayment SupplierPayment @relation(fields: [organizationId, supplierPaymentId], references: [organizationId, id], onDelete: Restrict)
+  voidedBy        User            @relation("SupplierPaymentVoider", fields: [voidedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, supplierPaymentId])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, voidedAt])
+  @@map("supplier_payment_voids")
 }
 
 model PurchaseReturn {
@@ -1255,6 +1344,8 @@ model User {
   purchaseReceiptsReceived PurchaseReceipt[]     @relation("PurchaseReceiver")
   supplierInvoicesCreated  SupplierInvoice[]     @relation("SupplierInvoiceCreator")
   purchaseReturnsCreated   PurchaseReturn[]      @relation("PurchaseReturnCreator")
+  supplierPaymentsCreated  SupplierPayment[]     @relation("SupplierPaymentCreator")
+  supplierPaymentsVoided   SupplierPaymentVoid[] @relation("SupplierPaymentVoider")
   saleReturnsRequested     SaleReturn[]          @relation("SaleReturnRequester")
   saleReturnDecisions      SaleReturn[]          @relation("SaleReturnDecider")
   saleVoids                SaleVoid[]            @relation("SaleVoider")

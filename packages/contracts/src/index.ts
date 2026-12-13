@@ -7,6 +7,7 @@ export * from './errors.js';
 export * from './health.js';
 export * from './inventory.js';
 export * from './pagination.js';
+export * from './payables.js';
 export * from './pos-calculation.js';
 export * from './purchasing-calculation.js';
 export * from './purchasing.js';

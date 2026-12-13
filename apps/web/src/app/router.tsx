@@ -9,6 +9,7 @@ import { InventoryPage } from '@/pages/inventory-page';
 import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
 import { OverviewPage } from '@/pages/overview-page';
+import { PayablesPage } from '@/pages/payables-page';
 import { PosPage } from '@/pages/pos-page';
 import { PurchaseHistoryPage } from '@/pages/purchase-history-page';
 import { PurchasesPage } from '@/pages/purchases-page';
@@ -96,6 +97,11 @@ export const router = createBrowserRouter([
         path: 'purchase-history',
         element: <PurchaseHistoryPage />,
         handle: { title: 'Purchase history' },
+      },
+      {
+        path: 'payables',
+        element: <PayablesPage />,
+        handle: { title: 'Supplier payables' },
       },
       {
         path: 'settings',
