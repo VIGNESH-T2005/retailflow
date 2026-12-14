@@ -3,12 +3,13 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 16: supplier payments and payables**.
+This repository is currently at **Phase 17: operating expenses**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
 payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
-purchase returns, supplier payments, payables, sale returns, refunds, credit notes, store credit,
+purchase returns, supplier payments, payables, operating expenses, sale returns, refunds, credit
+notes, store credit,
 same-day sale voids, exchanges,
 the business settings screen, the overview dashboard, the day report, tender and GST reconciliation,
 append-only day closes, CSV exports, team administration, the audit activity log, branch
@@ -143,6 +144,18 @@ customer directory, and their tests are implemented.
 - A `/payables` screen with outstanding and overdue summary tiles, invoice search, status and supplier
   filters, per-invoice payment allocation, recent payment history, and permission-aware record and
   void actions.
+- Organization-scoped operating-expense categories seeded with Rent, Salaries, Utilities, Transport,
+  Packaging, Store Maintenance, Marketing, and Miscellaneous. Categories can be created, renamed, and
+  deactivated, and each expense keeps the category name it was recorded under.
+- Append-only operating expenses with `EXP-000001` numbering, a branch, business date, payment method,
+  optional reference and notes, and an organization-currency amount snapshot. Recording and voiding
+  are idempotent, future dates are rejected, and void records preserve the reason, actor, and time.
+- A `/expenses` screen with spend, cash-paid, category, and voided summary tiles, search and
+  branch/category/method/status/date filters, a record dialog, a category manager, and permission-aware
+  void actions. Reading requires `expense:read`; changes require `expense:manage`.
+- Day reports include recorded expense count, total, and cash total. New day closes snapshot those
+  figures and subtract cash expenses from expected drawer cash, while older day-close snapshots remain
+  readable without the optional expense fields.
 - Supplier, purchase-order, invoice-history, and return-history web screens with role-aware actions.
 - Runtime-validated API contracts shared by the client and server with Zod.
 - A warm Indian retail visual system: deep banana-leaf green, terracotta, marigold, ivory and
@@ -177,7 +190,7 @@ order, and India-ready GST settings. It refuses to run when `NODE_ENV=production
 
 Open http://localhost:5173, sign in with a seeded account such as `owner@riverside.test`, and choose
 **Point of sale**, **Returns & refunds**, **Reports & reconciliation**, **Suppliers**, **Purchase
-orders**, or **Payables**. The password is the `SEED_PASSWORD` value you configured.
+orders**, **Payables**, or **Expenses**. The password is the `SEED_PASSWORD` value you configured.
 
 On Windows PowerShell, copy the environment file with:
 
@@ -644,6 +657,40 @@ Voiding requires an `Idempotency-Key`, a reason of 3–500 characters, and recor
 restored, and the payment list reports status `VOIDED`. Owners, administrators, and managers receive
 `supplier:pay` by default; cashiers can neither read payables nor record payments.
 
+### Operating expenses
+
+| Method  | Endpoint                                              | Required permission |
+| ------- | ----------------------------------------------------- | ------------------- |
+| `GET`   | `/api/v1/orgs/:orgId/expenses`                        | `expense:read`      |
+| `GET`   | `/api/v1/orgs/:orgId/expenses/:expenseId`             | `expense:read`      |
+| `POST`  | `/api/v1/orgs/:orgId/expenses`                        | `expense:manage`    |
+| `POST`  | `/api/v1/orgs/:orgId/expenses/:expenseId/void`        | `expense:manage`    |
+| `GET`   | `/api/v1/orgs/:orgId/expenses/categories`             | `expense:read`      |
+| `POST`  | `/api/v1/orgs/:orgId/expenses/categories`             | `expense:manage`    |
+| `PATCH` | `/api/v1/orgs/:orgId/expenses/categories/:categoryId` | `expense:manage`    |
+
+Expenses are non-supplier operating costs recorded against a branch, an active organization category,
+and a business date. Each entry snapshots the category name, organization currency, description,
+amount, method (`CASH`, `UPI`, `CARD`, `BANK_TRANSFER`, or `CHEQUE`), optional reference and notes, and
+the creating user. Amounts must be greater than zero, and future business dates return `422` with a
+`FUTURE_EXPENSE_DATE` detail. Recording requires a unique `Idempotency-Key` header; replaying the same
+key and payload returns the original expense with `Idempotent-Replay: true`, while a changed payload
+returns `409 CONFLICT`. Expenses use the `EXP-000001` sequence.
+
+The list accepts `page`, `pageSize`, `branchId`, `categoryId`, `method`, `status` (`RECORDED` or
+`VOIDED`), `from`, `to`, and `q` (number, description, category name, or reference). Its summary counts
+and totals only the filtered set, separately reporting non-voided spend, cash paid out, and voided
+amounts. Categories are organization-scoped. New organizations receive the eight default categories;
+administrators can add, rename, or deactivate categories, but cannot delete them. Deactivated
+categories stay visible in history and are rejected for new expenses with a `CATEGORY_INACTIVE`
+detail. Renaming a category does not rewrite earlier expense snapshots.
+
+Voiding requires an `Idempotency-Key` and a reason of 3–500 characters. A separate `ExpenseVoid` row
+records the reason, actor, and timestamp; the original expense stays in place, is excluded from spend
+summaries and reports, and is reported with status `VOIDED`. Expenses and voids are append-only
+financial history enforced by database triggers. Owners, administrators, and managers receive
+`expense:read` and `expense:manage` by default; cashiers receive neither.
+
 ### POS checkout and sales
 
 | Method | Endpoint                                            | Required permission |
@@ -812,13 +859,18 @@ that fall inside that local trading day. Gross sales include voided bills; net s
 and voids. The GST table groups taxable value and tax by rate and by the invoice or credit-note
 snapshot scheme, splitting intra-state tax evenly into CGST and SGST and reporting inter-state tax as
 IGST. Tender rows report captured payments on sales and refunds on returns and voids, so the cash net
-is the expected drawer amount. Returns, voids, exchanges, and pending return approvals are reported
-separately instead of being silently netted away.
+is the expected drawer amount. Recorded operating expenses for the branch and business date are
+reported with their count, total, and cash total; cash expenses reduce the expected drawer cash.
+Returns, voids, exchanges, and pending return approvals are reported separately instead of being
+silently netted away.
 
 `POST /reports/day-closes` accepts `branchId`, `businessDate`, `countedCash`, and optional `notes`,
 recomputes the day report inside a transaction, and stores the full report as a JSON snapshot with the
-expected cash, counted cash, variance, and closing user. It requires an `Idempotency-Key` header and
-returns the original close when the same key and payload are replayed. A `DC-000001` document is
+expected cash, counted cash, variance, and closing user. Expected cash subtracts cash operating
+expenses from the cash tender net. The snapshot includes the day's expense totals; older snapshots
+remain readable because expense reporting is optional on the day report. It requires an
+`Idempotency-Key` header and returns the original close when the same key and payload are replayed. A
+`DC-000001` document is
 unique per branch and business date, future dates are rejected, and comparing the counted cash from a
 concurrent request serializes on the unique key. Day closes are append-only: no update or reopen path
 exists, and the database trigger rejects modifications. Every close records a `report.day_closed`
@@ -885,7 +937,12 @@ balance indexes; follow-up migrations allow store-credit refunds beside the orig
 credit entries append-only. The supplier-payments migration adds the payment method enum, the
 `PAY-000001` sequence, supplier payments, invoice allocations, void records, tenant-safe composite
 foreign keys, positive-amount checks, payable due-date indexes, and append-only triggers; a follow-up
-data migration grants `supplier:pay` to owner, admin, and manager roles in existing organizations.
+data migration grants `supplier:pay` to owner, admin, and manager roles in existing organizations. The
+operating-expenses migration adds the expense payment-method enum, organization-scoped categories with
+case-insensitive name keys, the `EXP-000001` sequence, expenses, void records, tenant-safe composite
+foreign keys, positive-amount checks, and append-only triggers; follow-up migrations grant
+`expense:read` and `expense:manage` to owner, admin, and manager roles and backfill the eight default
+categories for existing organizations.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -898,9 +955,10 @@ The development seed is idempotent and creates:
 | Nilgiri Outdoor Co. | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware, two customers, two Coimbatore suppliers         |
 
 Each organization receives demonstration products, an opening stock movement on its `MAIN` branch,
-a default GST setting, supplier records, one ordered demo purchase order, and an opening store-credit
-balance for its non-walk-in customer. Every seed account uses `SEED_PASSWORD`. The seed refuses to
-run in production and never prints the password or password hash.
+a default GST setting, supplier records, one ordered demo purchase order, an opening store-credit
+balance for its non-walk-in customer, and the eight default operating-expense categories. Every seed
+account uses `SEED_PASSWORD`. The seed refuses to run in production and never prints the password or
+password hash.
 
 Money values use PostgreSQL `NUMERIC` with `decimal.js`, and the API transports decimals as strings.
 Prices and monetary totals are stored as `DECIMAL(14,4)`, quantities as `DECIMAL(14,3)`, and tax
@@ -995,6 +1053,12 @@ metadata formatting. Those tests need no database or browser. The integration su
   overpayment rejection, payable summary and overdue ageing, payment idempotent replay, void
   restoration, append-only payment guards, concurrent payment serialization, permission boundaries,
   and cross-tenant isolation.
+- Operating-expense category provisioning and management, duplicate-name normalization, category
+  deactivation, snapshot preservation after renames, expense numbering under concurrency, idempotent
+  record and void replay, key conflicts, future-date and zero-amount rejection, filtered summaries,
+  append-only expense guards, permission boundaries, and cross-tenant isolation.
+- Day-report expense totals and cash-expense reconciliation into expected cash, plus expense fields in
+  new day-close snapshots that remain readable after a void.
 
 ## Quality gates
 
@@ -1007,7 +1071,8 @@ npm run verify
 The suite covers liveness, readiness success and failure, request ID propagation, error envelopes,
 malformed JSON, authentication, RBAC, audit immutability, catalog, inventory, inter-branch stock
 transfers, physical stock counts, POS calculation, checkout concurrency, invoice preservation,
-purchasing, receiving, supplier invoices, purchase returns, supplier payments, payables, sale returns,
+purchasing, receiving, supplier invoices, purchase returns, supplier payments, payables, operating
+expenses, expense categories, expense reconciliation into expected cash, sale returns,
 refund allocation,
 approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
 reconciliation, day closes, CSV exports, team administration, branch administration, branch
@@ -1032,10 +1097,13 @@ Not implemented yet, by design:
   tender reconciliation, CSV exports, and the overview dashboard.
 - Partial supplier payment voids or payment editing. A payment is voided in full with a reason and
   re-entered if needed.
+- Expense receipts, approval workflows, reimbursements, recurring expense schedules, and supplier
+  invoice linking. Operating expenses are recorded directly as append-only ledger entries.
 
 Sales, payments, invoices, refunds, credit notes, void and exchange documents, stock transfers, stock
-counts, stock movements, customer credit entries, and supplier payments, allocations, and voids are
-intentionally append-only. Purchase documents are also append-only apart from their explicit status
+counts, stock movements, customer credit entries, supplier payments, allocations, voids, operating
+expenses, and expense voids are intentionally append-only. Purchase documents are also append-only
+apart from their explicit status
 and received/returned counters. Completed sales
 are never edited by a return or a void: the return, refunds, credit notes, void, replacement sale,
 stock movements, customer credit entries, and audit entries form linked reversal and exchange trails.
