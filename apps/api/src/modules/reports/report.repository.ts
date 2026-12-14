@@ -1,4 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client.js';
+import { addBusinessDays } from '../../lib/business-time.js';
 
 type DatabaseClient = Prisma.TransactionClient;
 
@@ -74,6 +75,11 @@ const reportExchangeSelect = {
   customerPaymentTotal: true,
   storeRefundTotal: true,
 } satisfies Prisma.SaleExchangeSelect;
+
+const reportExpenseSelect = {
+  amount: true,
+  method: true,
+} satisfies Prisma.ExpenseSelect;
 
 export function findReportBranch(
   database: DatabaseClient,
@@ -152,6 +158,27 @@ export function findReportExchanges(
     },
     select: reportExchangeSelect,
     orderBy: [{ completedAt: 'asc' }, { id: 'asc' }],
+  });
+}
+
+export function findReportExpenses(
+  database: DatabaseClient,
+  organizationId: string,
+  dateKey: string,
+  branchId?: string,
+) {
+  const start = new Date(`${dateKey}T00:00:00.000Z`);
+  const end = new Date(`${addBusinessDays(dateKey, 1)}T00:00:00.000Z`);
+
+  return database.expense.findMany({
+    where: {
+      organizationId,
+      businessDate: { gte: start, lt: end },
+      voidRecord: { is: null },
+      ...(branchId ? { branchId } : {}),
+    },
+    select: reportExpenseSelect,
+    orderBy: [{ businessDate: 'asc' }, { id: 'asc' }],
   });
 }
 

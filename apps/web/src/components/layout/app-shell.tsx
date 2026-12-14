@@ -8,6 +8,7 @@ import {
   Clock3,
   HandCoins,
   History,
+  IndianRupee,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -80,6 +81,7 @@ const navigationGroups: NavigationGroup[] = [
       { to: '/suppliers', label: 'Suppliers', icon: Truck },
       { to: '/purchase-history', label: 'Purchase history', icon: ReceiptText },
       { to: '/payables', label: 'Payables', icon: HandCoins, permission: 'purchase:read' },
+      { to: '/expenses', label: 'Expenses', icon: IndianRupee, permission: 'expense:read' },
       { to: '/returns', label: 'Returns & refunds', icon: RotateCcw, permission: 'sale:create' },
       {
         to: '/reports',

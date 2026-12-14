@@ -38,6 +38,7 @@ import {
   countPendingReturns,
   findReportBranch,
   findReportExchanges,
+  findReportExpenses,
   findReportReturns,
   findReportSales,
   findReportVoids,
@@ -93,6 +94,11 @@ interface ComputedReport {
     replacementTotal: Decimal;
     customerPaymentTotal: Decimal;
     storeRefundTotal: Decimal;
+  };
+  expenses: {
+    count: number;
+    total: Decimal;
+    cashTotal: Decimal;
   };
   netSales: Decimal;
   tenders: Map<PaymentMethod, TenderTotals>;
@@ -165,11 +171,12 @@ async function computeReportTotals(
   range: { start: Date; end: Date },
 ): Promise<ComputedReport> {
   const branchId = branch?.id;
-  const [sales, returns, voids, exchanges, pendingReturnCount] = await Promise.all([
+  const [sales, returns, voids, exchanges, expenses, pendingReturnCount] = await Promise.all([
     findReportSales(database, organizationId, range, branchId),
     findReportReturns(database, organizationId, range, branchId),
     findReportVoids(database, organizationId, range, branchId),
     findReportExchanges(database, organizationId, range, branchId),
+    findReportExpenses(database, organizationId, dateKey, branchId),
     countPendingReturns(database, organizationId, branchId),
   ]);
 
@@ -291,6 +298,14 @@ async function computeReportTotals(
     );
   }
 
+  const expenseTotals = {
+    count: expenses.length,
+    total: expenses.reduce((sum, expense) => sum.plus(amount(expense.amount)), new Decimal(0)),
+    cashTotal: expenses
+      .filter((expense) => expense.method === 'CASH')
+      .reduce((sum, expense) => sum.plus(amount(expense.amount)), new Decimal(0)),
+  };
+
   const taxes = [...taxBuckets.values()]
     .filter((bucket) => !bucket.taxable.isZero() || !bucket.tax.isZero())
     .sort(
@@ -307,6 +322,7 @@ async function computeReportTotals(
     returns: returnTotals,
     voids: voidTotals,
     exchanges: exchangeTotals,
+    expenses: expenseTotals,
     netSales: salesTotals.total.minus(returnTotals.total).minus(voidTotals.total),
     tenders,
     taxes,
@@ -365,6 +381,11 @@ function toDayReport(computed: ComputedReport, generatedAt: Date): DayReport {
       replacementTotal: formatMoney(computed.exchanges.replacementTotal),
       customerPaymentTotal: formatMoney(computed.exchanges.customerPaymentTotal),
       storeRefundTotal: formatMoney(computed.exchanges.storeRefundTotal),
+    },
+    expenses: {
+      count: computed.expenses.count,
+      total: formatMoney(computed.expenses.total),
+      cashTotal: formatMoney(computed.expenses.cashTotal),
     },
     netSales: formatMoney(computed.netSales),
     tenders: PAYMENT_METHODS.map((method) => {
@@ -590,9 +611,9 @@ export async function createDayCloseRecord(
         range,
       );
       const report = toDayReport(computed, new Date());
-      const expectedCash = tenderBucket(computed.tenders, 'CASH').captured.minus(
-        tenderBucket(computed.tenders, 'CASH').refunded,
-      );
+      const expectedCash = tenderBucket(computed.tenders, 'CASH')
+        .captured.minus(tenderBucket(computed.tenders, 'CASH').refunded)
+        .minus(computed.expenses.cashTotal);
       const countedCash = amount(input.countedCash);
       const sequence = await allocateDayCloseNumber(transaction, tenant.organizationId);
       const closeNumber = `DC-${String(sequence).padStart(6, '0')}`;
@@ -639,6 +660,8 @@ export async function createDayCloseRecord(
           returnsTotal: data.returnsTotal,
           voidsTotal: data.voidsTotal,
           netSales: data.netSales,
+          expensesTotal: formatMoney(computed.expenses.total),
+          cashExpensesTotal: formatMoney(computed.expenses.cashTotal),
           expectedCash: data.expectedCash,
           countedCash: data.countedCash,
           cashVariance: data.cashVariance,

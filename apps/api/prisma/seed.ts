@@ -4,6 +4,7 @@ import { loadEnvironment } from '../src/config/load-env.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { normalizeNameKey } from '../src/lib/decimal.js';
 import { hashPassword } from '../src/modules/auth/password.js';
+import { provisionDefaultExpenseCategories } from '../src/modules/expenses/expense.defaults.js';
 import { ensureSystemRoles } from '../src/modules/rbac/role-setup.js';
 
 loadEnvironment();
@@ -485,6 +486,7 @@ async function seed(): Promise<void> {
     });
 
     const roles = await ensureSystemRoles(prisma, createdOrganization.id);
+    await provisionDefaultExpenseCategories(prisma, createdOrganization.id);
     let ownerUserId: string | undefined;
 
     for (const user of organization.users) {

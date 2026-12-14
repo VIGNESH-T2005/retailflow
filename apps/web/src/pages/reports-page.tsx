@@ -216,7 +216,7 @@ function AfterSalesPanel({ report, currency }: { report: DayReport; currency: st
         ) : null}
       </CardHeader>
       <CardContent>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border border-border bg-card/70 p-4">
             <p className="flex items-center gap-1.5 text-[0.625rem] font-bold tracking-[0.12em] text-muted-foreground uppercase">
               <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -254,6 +254,19 @@ function AfterSalesPanel({ report, currency }: { report: DayReport; currency: st
             <p className="mt-1 text-[0.6875rem] text-muted-foreground">
               {formatCurrency(report.exchanges.returnTotal, currency)} returned ·{' '}
               {formatCurrency(report.exchanges.replacementTotal, currency)} replaced
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-card/70 p-4">
+            <p className="flex items-center gap-1.5 text-[0.625rem] font-bold tracking-[0.12em] text-muted-foreground uppercase">
+              <ReceiptText className="size-3.5" aria-hidden="true" />
+              Operating expenses
+            </p>
+            <p className="mt-2 font-display text-xl font-semibold tabular-nums">
+              {formatCurrency(report.expenses?.total ?? '0', currency)}
+            </p>
+            <p className="mt-1 text-[0.6875rem] text-muted-foreground">
+              {report.expenses?.count ?? 0} recorded ·{' '}
+              {formatCurrency(report.expenses?.cashTotal ?? '0', currency)} cash
             </p>
           </div>
         </div>
@@ -423,7 +436,7 @@ function DayClosePanel({
             {formatCurrency(expectedCash, currency)}
           </p>
           <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
-            Cash taken minus cash refunds
+            Cash taken minus cash refunds and cash expenses
           </p>
         </div>
         <div className="sm:col-span-1">
@@ -628,8 +641,11 @@ export function ReportsPage() {
   );
 
   const selectedBranch = branches.data?.find((branch) => branch.id === branchId);
-  const expectedCash =
-    report.data?.tenders.find((tender) => tender.method === 'CASH')?.net ?? '0.0000';
+  const cashNet = new Decimal(
+    report.data?.tenders.find((tender) => tender.method === 'CASH')?.net ?? '0.0000',
+  );
+  const cashExpenses = new Decimal(report.data?.expenses?.cashTotal ?? '0.0000');
+  const expectedCash = cashNet.minus(cashExpenses).toFixed(4);
   const gstTotal = report.data ? sumTax(report.data.taxes) : new Decimal(0);
   const salesError = report.error ?? branches.error ?? history.error;
 
@@ -840,7 +856,7 @@ export function ReportsPage() {
             value={formatCurrency(expectedCash, currency)}
             icon={Wallet}
             tone="neutral"
-            hint="Cash captured minus cash refunds"
+            hint={`Cash captured minus refunds and ${formatCurrency(cashExpenses.toFixed(4), currency)} cash expenses`}
             footer={
               <span className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Pending returns</span>

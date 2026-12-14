@@ -4,6 +4,7 @@ export * from './audit-logs.js';
 export * from './catalog.js';
 export * from './customer-credit.js';
 export * from './errors.js';
+export * from './expenses.js';
 export * from './health.js';
 export * from './inventory.js';
 export * from './pagination.js';

@@ -71,6 +71,12 @@ export const reportTaxRowSchema = z.object({
   igst: z.string(),
 });
 
+export const dayReportExpensesSchema = z.object({
+  count: z.number().int(),
+  total: z.string(),
+  cashTotal: z.string(),
+});
+
 export const dayReportSchema = z.object({
   businessDate: businessDateSchema,
   timezone: z.string(),
@@ -105,6 +111,7 @@ export const dayReportSchema = z.object({
     customerPaymentTotal: z.string(),
     storeRefundTotal: z.string(),
   }),
+  expenses: dayReportExpensesSchema.optional(),
   netSales: z.string(),
   tenders: z.array(reportTenderSchema),
   taxes: z.array(reportTaxRowSchema),
@@ -156,6 +163,7 @@ export const dayCloseEnvelopeSchema = z.object({
 });
 
 export type BusinessDate = z.infer<typeof businessDateSchema>;
+export type DayReportExpenses = z.infer<typeof dayReportExpensesSchema>;
 export type DayReportQuery = z.infer<typeof dayReportQuerySchema>;
 export type DayReport = z.infer<typeof dayReportSchema>;
 export type DayCloseListQuery = z.infer<typeof dayCloseListQuerySchema>;

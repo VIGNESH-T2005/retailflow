@@ -5,6 +5,7 @@ import { ActivityPage } from '@/pages/activity-page';
 import { BranchesPage } from '@/pages/branches-page';
 import { CatalogPage } from '@/pages/catalog-page';
 import { CustomersPage } from '@/pages/customers-page';
+import { ExpensesPage } from '@/pages/expenses-page';
 import { InventoryPage } from '@/pages/inventory-page';
 import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
@@ -102,6 +103,11 @@ export const router = createBrowserRouter([
         path: 'payables',
         element: <PayablesPage />,
         handle: { title: 'Supplier payables' },
+      },
+      {
+        path: 'expenses',
+        element: <ExpensesPage />,
+        handle: { title: 'Operating expenses' },
       },
       {
         path: 'settings',

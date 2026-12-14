@@ -142,6 +142,14 @@ enum SupplierPaymentMethod {
   CARD
 }
 
+enum ExpensePaymentMethod {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  CHEQUE
+}
+
 enum CreditNoteStatus {
   ISSUED
 }
@@ -231,6 +239,10 @@ model Organization {
   supplierPaymentVoids       SupplierPaymentVoid[]
   supplierPaymentAllocations SupplierPaymentAllocation[]
   purchaseSequence           PurchaseSequence?
+  expenseCategories          ExpenseCategory[]
+  expenses                   Expense[]
+  expenseVoids               ExpenseVoid[]
+  expenseSequence            ExpenseSequence?
   stockTransfers             StockTransfer[]
   transferSequence           StockTransferSequence?
   stockCounts                StockCount[]
@@ -271,6 +283,7 @@ model Branch {
   stockCounts           StockCount[]
   dayCloses             DayClose[]
   customerCreditEntries CustomerCreditEntry[]
+  expenses              Expense[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -1276,6 +1289,93 @@ model SupplierPaymentVoid {
   @@map("supplier_payment_voids")
 }
 
+model ExpenseCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(80)
+  nameKey        String   @map("name_key") @db.VarChar(80)
+  description    String?  @db.VarChar(200)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  expenses     Expense[]
+
+  @@unique([organizationId, nameKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, isActive])
+  @@map("expense_categories")
+}
+
+model ExpenseSequence {
+  organizationId    String   @id @map("organization_id") @db.Uuid
+  lastExpenseNumber Int      @default(0) @map("last_expense_number")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("expense_sequences")
+}
+
+model Expense {
+  id              String               @id @default(uuid()) @db.Uuid
+  organizationId  String               @map("organization_id") @db.Uuid
+  branchId        String               @map("branch_id") @db.Uuid
+  categoryId      String               @map("category_id") @db.Uuid
+  expenseNumber   String               @map("expense_number") @db.VarChar(32)
+  sequence        Int
+  businessDate    DateTime             @map("business_date") @db.Date
+  categoryName    String               @map("category_name") @db.VarChar(80)
+  description     String               @db.VarChar(200)
+  amount          Decimal              @db.Decimal(14, 4)
+  currency        String               @db.Char(3)
+  method          ExpensePaymentMethod
+  reference       String?              @db.VarChar(120)
+  notes           String?              @db.VarChar(500)
+  idempotencyKey  String               @map("idempotency_key") @db.VarChar(128)
+  requestHash     String               @map("request_hash") @db.Char(64)
+  createdByUserId String               @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch       Branch          @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  category     ExpenseCategory @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    User            @relation("ExpenseCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  voidRecord   ExpenseVoid?
+
+  @@unique([organizationId, expenseNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, id])
+  @@unique([organizationId, id, branchId])
+  @@index([organizationId, businessDate])
+  @@index([organizationId, categoryId])
+  @@index([organizationId, branchId])
+  @@map("expenses")
+}
+
+model ExpenseVoid {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  expenseId      String   @map("expense_id") @db.Uuid
+  reason         String   @db.VarChar(500)
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(128)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  voidedByUserId String   @map("voided_by_user_id") @db.Uuid
+  voidedAt       DateTime @map("voided_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  expense      Expense      @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict)
+  voidedBy     User         @relation("ExpenseVoider", fields: [voidedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, expenseId])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, voidedAt])
+  @@map("expense_voids")
+}
+
 model PurchaseReturn {
   id              String               @id @default(uuid()) @db.Uuid
   organizationId  String               @map("organization_id") @db.Uuid
@@ -1361,6 +1461,8 @@ model User {
   stockCountsCancelled     StockCount[]          @relation("StockCountCanceller")
   auditLogs                AuditLog[]            @relation("AuditActor")
   customerCreditEntries    CustomerCreditEntry[] @relation("CustomerCreditEntryCreator")
+  expensesCreated          Expense[]             @relation("ExpenseCreator")
+  expensesVoided           ExpenseVoid[]         @relation("ExpenseVoider")
 
   @@map("users")
 }

@@ -18,6 +18,7 @@ import { auditLogRouter } from '../audit-logs/audit-log.routes.js';
 import { categoryRouter } from '../catalog/category.routes.js';
 import { productRouter } from '../catalog/product.routes.js';
 import { customerRouter } from '../customers/customer.routes.js';
+import { expenseRouter } from '../expenses/expense.routes.js';
 import { inventoryRouter } from '../inventory/inventory.routes.js';
 import {
   purchaseReturnRouter,
@@ -93,6 +94,7 @@ organizationRouter.use('/:orgId/categories', categoryRouter);
 organizationRouter.use('/:orgId/products', productRouter);
 organizationRouter.use('/:orgId/customers', customerRouter);
 organizationRouter.use('/:orgId/suppliers', supplierRouter);
+organizationRouter.use('/:orgId/expenses', expenseRouter);
 organizationRouter.use('/:orgId/inventory', inventoryRouter);
 organizationRouter.use('/:orgId/transfers', stockTransferRouter);
 organizationRouter.use('/:orgId/stock-counts', stockCountRouter);

@@ -17,6 +17,7 @@ import { prisma } from '../../lib/prisma.js';
 import type { RequestMetadata } from '../../lib/request-metadata.js';
 import type { TenantContext } from '../../types/auth.js';
 import { findMembershipsForUser } from '../auth/auth.repository.js';
+import { provisionDefaultExpenseCategories } from '../expenses/expense.defaults.js';
 import { ALL_PERMISSIONS, isRoleKey } from '../rbac/rbac.js';
 import { ensureSystemRoles } from '../rbac/role-setup.js';
 import {
@@ -151,6 +152,7 @@ export async function createOrganizationForUser(
     }
 
     await createTaxSetting(transaction, created.id, created.name);
+    await provisionDefaultExpenseCategories(transaction, created.id);
 
     await createMembership(transaction, {
       organizationId: created.id,
