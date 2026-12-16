@@ -9,6 +9,7 @@ const saleItemSelect = {
   name: true,
   sku: true,
   barcode: true,
+  hsnCode: true,
   unit: true,
   quantity: true,
   unitPrice: true,
@@ -186,6 +187,7 @@ export interface CreateSaleItemData {
   name: string;
   sku: string;
   barcode: string | null;
+  hsnCode: string | null;
   unit: 'EACH' | 'KG' | 'G' | 'L' | 'ML' | 'PACK' | 'BOX';
   quantity: string;
   unitPrice: string;
@@ -271,6 +273,7 @@ const checkoutProductSelect = {
   name: true,
   sku: true,
   barcode: true,
+  hsnCode: true,
   unit: true,
   sellingPrice: true,
   costPrice: true,

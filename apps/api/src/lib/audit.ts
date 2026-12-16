@@ -53,6 +53,7 @@ export const AUDIT_ACTIONS = {
   STOCK_COUNT_POSTED: 'stock_count.posted',
   STOCK_COUNT_CANCELLED: 'stock_count.cancelled',
   REPORT_DAY_CLOSED: 'report.day_closed',
+  GST_RETURN_FILED: 'gst.return_filed',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

@@ -6,6 +6,7 @@ import { BranchesPage } from '@/pages/branches-page';
 import { CatalogPage } from '@/pages/catalog-page';
 import { CustomersPage } from '@/pages/customers-page';
 import { ExpensesPage } from '@/pages/expenses-page';
+import { GstPage } from '@/pages/gst-page';
 import { InventoryPage } from '@/pages/inventory-page';
 import { LoginPage } from '@/pages/login-page';
 import { NotFoundPage } from '@/pages/not-found-page';
@@ -83,6 +84,11 @@ export const router = createBrowserRouter([
         path: 'reports',
         element: <ReportsPage />,
         handle: { title: 'Reports & reconciliation' },
+      },
+      {
+        path: 'gst',
+        element: <GstPage />,
+        handle: { title: 'GST returns & HSN summary' },
       },
       {
         path: 'suppliers',

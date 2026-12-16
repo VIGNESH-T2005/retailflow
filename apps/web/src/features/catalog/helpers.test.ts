@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  hsnCodeLabel,
   priceMarginPercent,
   priceMarkupAmount,
   productStatusLabels,
@@ -13,6 +14,7 @@ const validForm: ProductFormValues = {
   name: 'Butter Croissant',
   sku: 'CRS-001',
   barcode: '8901234567890',
+  hsnCode: '190590',
   categoryId: 'category-1',
   costPrice: '24.00',
   sellingPrice: '42.00',
@@ -69,5 +71,21 @@ describe('product form validation', () => {
 
   it('treats a blank barcode as optional', () => {
     expect(validateProductForm({ ...validForm, barcode: '' })).toEqual({});
+  });
+
+  it('accepts blank or 4, 6, and 8 digit HSN codes and rejects others', () => {
+    expect(validateProductForm({ ...validForm, hsnCode: '' })).toEqual({});
+    expect(validateProductForm({ ...validForm, hsnCode: '0803' })).toEqual({});
+    expect(validateProductForm({ ...validForm, hsnCode: '090121' })).toEqual({});
+    expect(validateProductForm({ ...validForm, hsnCode: '19053100' })).toEqual({});
+
+    for (const invalid of ['123', '12345', '1234567', 'ABCD', '12.34']) {
+      expect(validateProductForm({ ...validForm, hsnCode: invalid }).hsnCode).toBeDefined();
+    }
+  });
+
+  it('labels missing HSN codes as unclassified', () => {
+    expect(hsnCodeLabel('090121')).toBe('090121');
+    expect(hsnCodeLabel(null)).toBe('Unclassified');
   });
 });

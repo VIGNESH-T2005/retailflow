@@ -60,6 +60,11 @@ export const barcodeSchema = z
   .max(64, 'Barcode must be at most 64 characters.')
   .regex(/^[0-9A-Z._-]+$/, 'Barcode may contain letters, numbers, dots, underscores, and hyphens.');
 
+export const hsnCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^(?:\d{4}|\d{6}|\d{8})$/, 'HSN code must be 4, 6, or 8 digits.');
+
 const categoryDescriptionSchema = z.string().trim().max(500);
 
 export const createCategoryRequestSchema = z
@@ -84,6 +89,7 @@ export const createProductRequestSchema = z
     name: productNameSchema,
     sku: skuSchema,
     barcode: barcodeSchema.optional(),
+    hsnCode: hsnCodeSchema.nullable().optional(),
     categoryId: z.uuid(),
     costPrice: moneySchema,
     sellingPrice: moneySchema,
@@ -99,6 +105,7 @@ export const updateProductRequestSchema = z
     name: productNameSchema.optional(),
     sku: skuSchema.optional(),
     barcode: barcodeSchema.nullable().optional(),
+    hsnCode: hsnCodeSchema.nullable().optional(),
     categoryId: z.uuid().optional(),
     costPrice: moneySchema.optional(),
     sellingPrice: moneySchema.optional(),
@@ -147,6 +154,7 @@ export const productSchema = z.object({
   name: z.string(),
   sku: z.string(),
   barcode: z.string().nullable(),
+  hsnCode: z.string().nullable(),
   category: categorySummarySchema,
   costPrice: z.string(),
   sellingPrice: z.string(),

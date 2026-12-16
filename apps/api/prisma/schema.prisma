@@ -248,6 +248,7 @@ model Organization {
   stockCounts                StockCount[]
   stockCountSequence         StockCountSequence?
   dayCloses                  DayClose[]
+  gstReturns                 GstReturn[]
   customerCreditEntries      CustomerCreditEntry[]
   auditLogs                  AuditLog[]
 
@@ -282,6 +283,7 @@ model Branch {
   stockTransfersTo      StockTransfer[]       @relation("StockTransferDestination")
   stockCounts           StockCount[]
   dayCloses             DayClose[]
+  gstReturns            GstReturn[]
   customerCreditEntries CustomerCreditEntry[]
   expenses              Expense[]
 
@@ -316,6 +318,7 @@ model Product {
   name           String        @db.VarChar(200)
   sku            String        @db.VarChar(64)
   barcode        String?       @db.VarChar(64)
+  hsnCode        String?       @map("hsn_code") @db.VarChar(8)
   costPrice      Decimal       @map("cost_price") @db.Decimal(14, 4)
   sellingPrice   Decimal       @map("selling_price") @db.Decimal(14, 4)
   taxCategory    TaxCategory   @default(STANDARD) @map("tax_category")
@@ -454,6 +457,7 @@ model TaxSetting {
   lastVoidNumber       Int       @default(0) @map("last_void_number")
   lastExchangeNumber   Int       @default(0) @map("last_exchange_number")
   lastDayCloseNumber   Int       @default(0) @map("last_day_close_number")
+  lastGstReturnNumber  Int       @default(0) @map("last_gst_return_number")
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -516,6 +520,7 @@ model SaleItem {
   name           String      @db.VarChar(200)
   sku            String      @db.VarChar(64)
   barcode        String?     @db.VarChar(64)
+  hsnCode        String?     @map("hsn_code") @db.VarChar(8)
   unit           ProductUnit
   quantity       Decimal     @db.Decimal(14, 3)
   unitPrice      Decimal     @map("unit_price") @db.Decimal(14, 4)
@@ -860,6 +865,43 @@ model DayClose {
   @@unique([organizationId, branchId, businessDate])
   @@index([organizationId, businessDate])
   @@map("day_closes")
+}
+
+model GstReturn {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  branchId        String?  @map("branch_id") @db.Uuid
+  returnNumber    String   @map("return_number") @db.VarChar(32)
+  sequence        Int
+  periodStart     DateTime @map("period_start") @db.Date
+  periodEnd       DateTime @map("period_end") @db.Date
+  currency        String   @db.Char(3)
+  timezone        String   @db.VarChar(64)
+  invoiceCount    Int      @map("invoice_count")
+  creditNoteCount Int      @map("credit_note_count")
+  taxableTotal    Decimal  @map("taxable_total") @db.Decimal(14, 4)
+  cgstTotal       Decimal  @map("cgst_total") @db.Decimal(14, 4)
+  sgstTotal       Decimal  @map("sgst_total") @db.Decimal(14, 4)
+  igstTotal       Decimal  @map("igst_total") @db.Decimal(14, 4)
+  taxTotal        Decimal  @map("tax_total") @db.Decimal(14, 4)
+  invoiceValue    Decimal  @map("invoice_value") @db.Decimal(14, 4)
+  snapshot        Json
+  idempotencyKey  String   @map("idempotency_key") @db.VarChar(128)
+  requestHash     String   @map("request_hash") @db.Char(64)
+  filedByUserId   String   @map("filed_by_user_id") @db.Uuid
+  filedAt         DateTime @map("filed_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  filedBy      User         @relation("GstReturnFiler", fields: [filedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, returnNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, branchId, periodStart])
+  @@index([organizationId, periodStart])
+  @@map("gst_returns")
 }
 
 model StockTransferSequence {
@@ -1452,6 +1494,7 @@ model User {
   saleExchanges            SaleExchange[]        @relation("SaleExchangeCreator")
   refundsCreated           Refund[]              @relation("RefundCreator")
   dayClosesClosed          DayClose[]            @relation("DayCloseCloser")
+  gstReturnsFiled          GstReturn[]           @relation("GstReturnFiler")
   stockTransfersCreated    StockTransfer[]       @relation("StockTransferCreator")
   stockTransfersDispatched StockTransfer[]       @relation("StockTransferDispatcher")
   stockTransfersReceived   StockTransfer[]       @relation("StockTransferReceiver")

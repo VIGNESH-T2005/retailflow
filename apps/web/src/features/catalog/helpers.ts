@@ -62,10 +62,16 @@ export interface ProductFormValues {
   name: string;
   sku: string;
   barcode: string;
+  hsnCode: string;
   categoryId: string;
   costPrice: string;
   sellingPrice: string;
   reorderPoint: string;
+}
+
+export function hsnCodeLabel(hsnCode: string | null | undefined): string {
+  const trimmed = hsnCode?.trim();
+  return trimmed ? trimmed : 'Unclassified';
 }
 
 export type ProductFormField = keyof ProductFormValues;
@@ -75,6 +81,7 @@ const moneyPattern = /^(?:0|[1-9]\d{0,10})(?:\.\d{1,4})?$/;
 const quantityPattern = /^(?:0|[1-9]\d{0,10})(?:\.\d{1,3})?$/;
 const skuPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const barcodePattern = /^[0-9A-Za-z._-]+$/;
+const hsnPattern = /^(?:\d{4}|\d{6}|\d{8})$/;
 
 /** Validates the product form fields that the shared contracts also enforce. */
 export function validateProductForm(values: ProductFormValues): ProductFormErrors {
@@ -82,6 +89,7 @@ export function validateProductForm(values: ProductFormValues): ProductFormError
   const name = values.name.trim();
   const sku = values.sku.trim();
   const barcode = values.barcode.trim();
+  const hsnCode = values.hsnCode.trim();
 
   if (name.length < 2) {
     errors.name = 'Product name must be at least 2 characters.';
@@ -105,6 +113,10 @@ export function validateProductForm(values: ProductFormValues): ProductFormError
     } else if (!barcodePattern.test(barcode)) {
       errors.barcode = 'Barcode may contain letters, numbers, dots, underscores, and hyphens.';
     }
+  }
+
+  if (hsnCode.length > 0 && !hsnPattern.test(hsnCode)) {
+    errors.hsnCode = 'HSN code must be 4, 6, or 8 digits.';
   }
 
   if (!values.categoryId) {

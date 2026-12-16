@@ -103,3 +103,33 @@ export function businessDayRange(dateKey: string, timeZone: string): BusinessDay
 export function todayBusinessDate(timeZone: string, now: Date = new Date()): string {
   return businessDateKey(now, timeZone);
 }
+
+export interface BusinessMonthRange extends BusinessDayRange {
+  period: string;
+  periodStart: string;
+  periodEnd: string;
+}
+
+/**
+ * The half-open UTC range covering a calendar month (`YYYY-MM`) in `timeZone`,
+ * together with the inclusive business date keys for that month.
+ */
+export function businessMonthRange(period: string, timeZone: string): BusinessMonthRange {
+  const [year, month] = period.split('-').map(Number);
+  if (!year || !month) {
+    throw new Error(`Invalid GST period "${period}".`);
+  }
+
+  const periodStart = `${period}-01`;
+  const nextMonth = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const periodEnd = `${period}-${String(lastDay).padStart(2, '0')}`;
+
+  return {
+    period,
+    periodStart,
+    periodEnd,
+    start: businessDayStart(periodStart, timeZone),
+    end: businessDayStart(nextMonth, timeZone),
+  };
+}

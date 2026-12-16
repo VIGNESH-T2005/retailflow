@@ -303,6 +303,7 @@ export async function createSaleExchange(
           name: plan.saleItem.name,
           sku: plan.saleItem.sku,
           barcode: plan.saleItem.barcode,
+          hsnCode: plan.saleItem.hsnCode,
           unit: plan.saleItem.unit,
           quantity: plan.quantity,
           unitPrice: formatMoney(plan.saleItem.unitPrice),

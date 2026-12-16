@@ -35,7 +35,7 @@ export async function resetDatabase(): Promise<void> {
   }
 
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "expense_voids", "expenses", "expense_sequences", "expense_categories", "day_closes", "stock_count_items", "stock_counts", "stock_count_sequences", "stock_transfer_items", "stock_transfers", "stock_transfer_sequences", "customer_credit_entries", "refunds", "credit_notes", "sale_return_items", "sale_returns", "purchase_return_items", "purchase_returns", "supplier_payment_voids", "supplier_payment_allocations", "supplier_payments", "supplier_invoice_items", "supplier_invoices", "purchase_receipt_items", "purchase_receipts", "purchase_order_items", "purchase_orders", "purchase_sequences", "suppliers", "invoices", "payments", "sale_items", "sales", "customers", "tax_settings", "stock_movements", "inventory_levels", "products", "categories", "audit_logs", "sessions", "memberships", "role_permissions", "roles", "branches", "organizations", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "expense_voids", "expenses", "expense_sequences", "expense_categories", "gst_returns", "day_closes", "stock_count_items", "stock_counts", "stock_count_sequences", "stock_transfer_items", "stock_transfers", "stock_transfer_sequences", "customer_credit_entries", "refunds", "credit_notes", "sale_return_items", "sale_returns", "purchase_return_items", "purchase_returns", "supplier_payment_voids", "supplier_payment_allocations", "supplier_payments", "supplier_invoice_items", "supplier_invoices", "purchase_receipt_items", "purchase_receipts", "purchase_order_items", "purchase_orders", "purchase_sequences", "suppliers", "invoices", "payments", "sale_items", "sales", "customers", "tax_settings", "stock_movements", "inventory_levels", "products", "categories", "audit_logs", "sessions", "memberships", "role_permissions", "roles", "branches", "organizations", "users" RESTART IDENTITY CASCADE',
   );
 }
 
@@ -107,6 +107,7 @@ export interface ProductFixture {
   sku: string;
   categoryId: string;
   barcode?: string;
+  hsnCode?: string | null;
   costPrice?: string;
   sellingPrice?: string;
   taxCategory?: 'STANDARD' | 'REDUCED' | 'ZERO' | 'EXEMPT';

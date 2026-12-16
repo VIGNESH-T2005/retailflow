@@ -7,6 +7,7 @@ const productSelect = {
   name: true,
   sku: true,
   barcode: true,
+  hsnCode: true,
   costPrice: true,
   sellingPrice: true,
   taxCategory: true,
@@ -122,6 +123,7 @@ export function createProduct(
     name: string;
     sku: string;
     barcode: string | null;
+    hsnCode: string | null;
     costPrice: string;
     sellingPrice: string;
     taxCategory: 'STANDARD' | 'REDUCED' | 'ZERO' | 'EXEMPT';
@@ -140,6 +142,7 @@ export interface ProductUpdateData {
   name?: string;
   sku?: string;
   barcode?: string | null;
+  hsnCode?: string | null;
   categoryId?: string;
   costPrice?: string;
   sellingPrice?: string;

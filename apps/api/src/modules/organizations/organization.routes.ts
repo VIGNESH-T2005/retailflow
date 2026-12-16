@@ -19,6 +19,7 @@ import { categoryRouter } from '../catalog/category.routes.js';
 import { productRouter } from '../catalog/product.routes.js';
 import { customerRouter } from '../customers/customer.routes.js';
 import { expenseRouter } from '../expenses/expense.routes.js';
+import { gstRouter } from '../gst/gst.routes.js';
 import { inventoryRouter } from '../inventory/inventory.routes.js';
 import {
   purchaseReturnRouter,
@@ -107,6 +108,7 @@ organizationRouter.use('/:orgId/supplier-payments', supplierPaymentRouter);
 organizationRouter.use('/:orgId/sales', saleRouter);
 organizationRouter.use('/:orgId/returns', saleReturnRouter);
 organizationRouter.use('/:orgId/reports', reportRouter);
+organizationRouter.use('/:orgId/gst', gstRouter);
 organizationRouter.use('/:orgId/pos', posRouter);
 
 organizationRouter.get(

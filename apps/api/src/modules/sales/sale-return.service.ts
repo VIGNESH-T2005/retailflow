@@ -91,6 +91,7 @@ export interface FinalizeItem {
   name: string;
   sku: string;
   barcode: string | null;
+  hsnCode: string | null;
   unit: SaleItemRow['unit'];
   quantity: string;
   unitPrice: string;
@@ -483,6 +484,7 @@ function buildCreditNoteSnapshot(input: {
       name: item.name,
       sku: item.sku,
       barcode: item.barcode,
+      hsnCode: item.hsnCode,
       unit: item.unit,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
@@ -1010,6 +1012,7 @@ export async function createSaleReturn(
           name: plan.saleItem.name,
           sku: plan.saleItem.sku,
           barcode: plan.saleItem.barcode,
+          hsnCode: plan.saleItem.hsnCode,
           unit: plan.saleItem.unit,
           quantity: plan.quantity,
           unitPrice: formatMoney(plan.saleItem.unitPrice),
@@ -1181,12 +1184,14 @@ export async function approveSaleReturn(
         );
         assertReturnStillAvailable(saleReturn.items, sale, accumulateCompleted(completedItems));
 
+        const saleItemsById = new Map(sale.items.map((saleItem) => [saleItem.id, saleItem]));
         const finalizeItems: FinalizeItem[] = saleReturn.items.map((item) => ({
           saleItemId: item.saleItemId,
           productId: item.productId,
           name: item.name,
           sku: item.sku,
           barcode: item.barcode,
+          hsnCode: saleItemsById.get(item.saleItemId)?.hsnCode ?? null,
           unit: item.unit,
           quantity: formatQuantity(item.quantity),
           unitPrice: formatMoney(item.unitPrice),

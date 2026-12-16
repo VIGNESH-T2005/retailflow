@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { useSession } from '@/features/auth/use-session';
 import {
+  hsnCodeLabel,
   priceMarginPercent,
   productStatusLabels,
   productStatusOptions,
@@ -71,6 +72,7 @@ function initialProductForm(
       name: '',
       sku: '',
       barcode: '',
+      hsnCode: '',
       categoryId: categories[0]?.id ?? '',
       costPrice: '',
       sellingPrice: '',
@@ -85,6 +87,7 @@ function initialProductForm(
     name: product.name,
     sku: product.sku,
     barcode: product.barcode ?? '',
+    hsnCode: product.hsnCode ?? '',
     categoryId: product.category.id,
     costPrice: product.costPrice,
     sellingPrice: product.sellingPrice,
@@ -107,6 +110,7 @@ const productFormFields: ReadonlySet<string> = new Set([
   'name',
   'sku',
   'barcode',
+  'hsnCode',
   'categoryId',
   'costPrice',
   'sellingPrice',
@@ -169,6 +173,7 @@ function ProductFormModal({
     }
 
     const barcode = form.barcode.trim().toUpperCase();
+    const hsnCode = form.hsnCode.trim();
     const base = {
       name: form.name.trim(),
       sku: form.sku.trim(),
@@ -185,6 +190,7 @@ function ProductFormModal({
       const input: UpdateProductRequest = {
         ...base,
         ...(barcode ? { barcode } : product.barcode ? { barcode: null } : {}),
+        ...(hsnCode ? { hsnCode } : product.hsnCode ? { hsnCode: null } : {}),
       };
 
       updateMutation.mutate(
@@ -200,6 +206,7 @@ function ProductFormModal({
     const input: CreateProductRequest = {
       ...base,
       ...(barcode ? { barcode } : {}),
+      ...(hsnCode ? { hsnCode } : {}),
     };
 
     createMutation.mutate(input, {
@@ -288,6 +295,25 @@ function ProductFormModal({
               {...(fieldErrors.barcode ? { 'aria-describedby': 'product-barcode-error' } : {})}
             />
             <FieldError id="product-barcode-error" message={fieldErrors.barcode} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="product-hsn">HSN code (optional)</Label>
+            <Input
+              id="product-hsn"
+              inputMode="numeric"
+              value={form.hsnCode}
+              onChange={(event) => update('hsnCode', event.target.value)}
+              placeholder="090121"
+              maxLength={8}
+              className="font-mono"
+              aria-invalid={Boolean(fieldErrors.hsnCode)}
+              {...(fieldErrors.hsnCode ? { 'aria-describedby': 'product-hsn-error' } : {})}
+            />
+            <FieldError id="product-hsn-error" message={fieldErrors.hsnCode} />
+            <p className="text-[0.6875rem] text-muted-foreground">
+              4, 6, or 8 digits. Snapshotted on invoices and credit notes at sale time.
+            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -800,7 +826,7 @@ export function CatalogPage() {
       <PageHeader
         eyebrow="Catalog"
         title="Products & categories"
-        description="Keep prices, tax categories, barcodes, and reorder points current across the catalog."
+        description="Keep prices, tax categories, HSN codes, barcodes, and reorder points current across the catalog."
         actions={
           canManage ? (
             <>
@@ -973,9 +999,10 @@ export function CatalogPage() {
             aria-label="Product catalog table"
             tabIndex={0}
           >
-            <table className="w-full min-w-[58rem] text-sm">
+            <table className="w-full min-w-[62rem] text-sm">
               <caption className="sr-only">
-                Products with category, price, tax category, unit, reorder point, and status
+                Products with category, price, tax category, HSN code, unit, reorder point, and
+                status
               </caption>
               <thead>
                 <tr className="border-b border-border bg-muted/30 text-left text-[0.625rem] font-bold tracking-[0.1em] text-muted-foreground uppercase">
@@ -990,6 +1017,9 @@ export function CatalogPage() {
                   </th>
                   <th scope="col" className="px-4 py-2.5 font-bold">
                     Tax
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 font-bold">
+                    HSN
                   </th>
                   <th scope="col" className="px-4 py-2.5 font-bold">
                     Unit
@@ -1026,6 +1056,18 @@ export function CatalogPage() {
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant="secondary">{taxCategoryLabels[product.taxCategory]}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={cn(
+                          'text-xs',
+                          product.hsnCode
+                            ? 'font-mono font-medium'
+                            : 'text-muted-foreground italic',
+                        )}
+                      >
+                        {hsnCodeLabel(product.hsnCode)}
+                      </span>
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
                       {productUnitOptions.find(([value]) => value === product.unit)?.[1] ??
