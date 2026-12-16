@@ -3,16 +3,16 @@
 RetailFlow is a multi-tenant retail operations platform for point of sale, inventory, purchasing,
 customers, staff, and reporting.
 
-This repository is currently at **Phase 17: operating expenses**.
+This repository is currently at **Phase 18: GST returns and HSN classification**.
 The workspace, web client, API, shared contracts, database, authentication, organizations,
 memberships, branches, RBAC, audit logging, product catalog, branch inventory, stock ledger,
 inter-branch stock transfers, physical stock counts, customers, GST settings, checkout, split
 payments, invoices, thermal receipts, suppliers, purchase orders, goods receipts, supplier invoices,
 purchase returns, supplier payments, payables, operating expenses, sale returns, refunds, credit
-notes, store credit,
+notes, store credit, HSN classification, monthly GST summaries, append-only GST return filing,
 same-day sale voids, exchanges,
 the business settings screen, the overview dashboard, the day report, tender and GST reconciliation,
-append-only day closes, CSV exports, team administration, the audit activity log, branch
+the `/gst` returns workspace, CSV exports, team administration, the audit activity log, branch
 administration, branch profiles and operating hours, catalog and inventory administration, the
 customer directory, and their tests are implemented.
 
@@ -41,8 +41,8 @@ customer directory, and their tests are implemented.
   Profiles hold an optional address, phone, email, and operating hours, shown in the directory and
   validated before saving. Reading requires `branch:read`; changes require `branch:manage`, and the
   last active branch cannot be deactivated. Every change is recorded in the audit trail.
-- Categories and products with normalized unique SKUs and barcodes, soft archiving, decimal prices,
-  and validated tax and unit metadata.
+- Categories and products with normalized unique SKUs and barcodes, optional 4, 6, or 8 digit HSN
+  codes, soft archiving, decimal prices, and validated tax and unit metadata.
 - Branch inventory provisioned automatically, an append-only stock ledger, transactional stock
   adjustments with row locking, and low-stock queries.
 - Customer records and per-organization GST settings with inclusive or exclusive pricing, an
@@ -104,9 +104,9 @@ customer directory, and their tests are implemented.
 - Authenticated CSV exports for the line-level sales register and the GST summary, scoped by date
   range, branch, and tenant.
 - A `/catalog` screen for the full product and category catalog: debounced search, category and
-  status filters, pagination, create and edit dialogs with gross-margin feedback, archive
-  confirmation, and an inline category manager. Manage actions require `product:manage`; other roles
-  see a read-only catalog.
+  status filters, pagination, create and edit dialogs with gross-margin feedback and optional HSN
+  code entry, HSN display in the product table, archive confirmation, and an inline category manager.
+  Manage actions require `product:manage`; other roles see a read-only catalog.
 - A `/inventory` screen with branch stock levels, search, a low-stock filter, and a paginated
   append-only movement ledger. The adjustment dialog supports signed deltas or a physical counted
   quantity, previews the projected stock, and posts through the existing transactional adjustment
@@ -156,6 +156,26 @@ customer directory, and their tests are implemented.
 - Day reports include recorded expense count, total, and cash total. New day closes snapshot those
   figures and subtract cash expenses from expected drawer cash, while older day-close snapshots remain
   readable without the optional expense fields.
+- Product HSN codes are snapshotted onto sale items, invoice snapshots, and credit-note snapshots at
+  sale and return time. Historical documents without an HSN stay readable and group under an
+  `Unclassified` HSN bucket in GST reporting.
+- Monthly GST summaries computed from issued invoices and issued credit notes in the organization
+  time zone, with net taxable value, CGST/SGST/IGST, invoice value, B2B/B2C party splits, rate-wise
+  breakdowns, HSN-wise breakdowns, and explicit negative credit-note adjustments. Voided invoices and
+  non-completed returns are excluded, and the month can be filtered by branch or viewed for all
+  branches.
+- Append-only `GST-000001` GST returns filed from the monthly summary. Filing is idempotent,
+  serialized with advisory locks, numbered per organization, unique per period and branch (or per
+  period for all-branch returns), rejects future GST periods, records a `gst.return_filed` audit
+  entry, and stores an immutable snapshot protected by a database trigger.
+- A `/gst` screen for monthly GST returns and HSN classification: month and branch filters, net
+  liability summary cards, B2B/B2C, credit-note adjustment, rate-wise and HSN-wise tables, filing
+  status, an append-only filing history, a confirmation dialog to file the selected period, and an
+  authenticated CSV summary export. Reading requires `gst:read`; filing requires `gst:file`, held by
+  owners, administrators, and managers, while cashiers have neither permission.
+- GST summary CSV downloads for a period and optional branch, with `Summary`, `B2B`, `B2C`,
+  `Credit notes`, `Rate`, and `HSN` sections, UTF-8 BOM, CRLF line endings, and a
+  `gst-summary-<period>-<branchCode|all-branches>.csv` filename.
 - Supplier, purchase-order, invoice-history, and return-history web screens with role-aware actions.
 - Runtime-validated API contracts shared by the client and server with Zod.
 - A warm Indian retail visual system: deep banana-leaf green, terracotta, marigold, ivory and
@@ -437,11 +457,14 @@ branch IDs return `404`.
 | `PATCH`  | `/api/v1/orgs/:orgId/products/:productId`       | `product:manage`    |
 | `DELETE` | `/api/v1/orgs/:orgId/products/:productId`       | `product:manage`    |
 
-Products carry a name, SKU, optional barcode, category, cost price, selling price, tax category,
-unit, status, and reorder point. Prices accept up to four decimal places and quantities up to three;
-the API returns both as fixed-scale decimal strings (`"1.9900"` and `"12.500"`). SKUs and barcodes
-are trimmed, uppercased, and unique per organization, and category names are case-insensitively
-unique. `GET /products` supports `page`, `pageSize`, `q`, `categoryId`, and `status` filters.
+Products carry a name, SKU, optional barcode, optional HSN code, category, cost price, selling price,
+tax category, unit, status, and reorder point. HSN codes are optional and, when present, must be 4, 6,
+or 8 digits; they are snapshotted on invoice and credit-note lines at sale and return time so later
+catalog edits never rewrite issued documents. Prices accept up to four decimal places and quantities
+up to three; the API returns both as fixed-scale decimal strings (`"1.9900"` and `"12.500"`). SKUs
+and barcodes are trimmed, uppercased, and unique per organization, and category names are
+case-insensitively unique. `GET /products` supports `page`, `pageSize`, `q`, `categoryId`, and
+`status` filters.
 
 Deleting a product archives it instead of removing history: the record and its stock ledger stay
 intact, but barcode lookup and low-stock alerts ignore archived products. A category that still
@@ -881,6 +904,48 @@ invoice, completion time, branch, cashier, customer, sale status, SKU, product, 
 discount, net, GST rate, GST amount, and line total. The GST summary mirrors the report table with one
 row per branch, rate, and scheme. Both respond with `text/csv` and a dated download filename.
 
+### GST returns and HSN classification
+
+| Method | Endpoint                                      | Required permission |
+| ------ | --------------------------------------------- | ------------------- |
+| `GET`  | `/api/v1/orgs/:orgId/gst/summary`             | `gst:read`          |
+| `GET`  | `/api/v1/orgs/:orgId/gst/returns`             | `gst:read`          |
+| `POST` | `/api/v1/orgs/:orgId/gst/returns`             | `gst:file`          |
+| `GET`  | `/api/v1/orgs/:orgId/gst/returns/:returnId`   | `gst:read`          |
+| `GET`  | `/api/v1/orgs/:orgId/gst/exports/summary.csv` | `gst:read`          |
+
+`GET /gst/summary?period=YYYY-MM` accepts an optional `branchId` and computes the monthly GST preview
+for the organization's time zone (`Asia/Kolkata` by default). Period bounds are resolved to UTC
+instants for the local month. The preview aggregates issued invoices (`status = ISSUED`) by their
+`issuedAt` and subtracts issued credit notes (`status = ISSUED`) whose return is `COMPLETED`; voided
+invoices are excluded. Credit notes reduce totals and every B2B/B2C, rate, and HSN bucket, and the
+`creditNotes` adjustment summary carries negative amounts plus a count. Taxable value comes from
+snapshotted line net amounts, with CGST/SGST or IGST snapshotted per document. Party classification
+uses the customer GSTIN snapshot (B2B when present, B2C otherwise), rates group by snapshotted tax-rate
+basis points, and HSN rows group by the snapshotted HSN code, with missing historical HSN codes in an
+unclassified bucket (`hsnCode: null`). The response includes `filedReturn` when the selected period and
+branch scope already has a filed return, so the UI can prevent duplicate filing. Previews are computed
+live and remain available for any valid month, including future periods.
+
+`POST /gst/returns` accepts `period` and an optional `branchId`, requires an `Idempotency-Key` header,
+and freezes the preview into an append-only `GST-000001` return snapshot numbered per organization from
+`TaxSetting.lastGstReturnNumber`. A matching idempotent replay returns the original return with status
+`200` and `Idempotent-Replay: true`; reusing a key with a different payload returns `409 CONFLICT`.
+Each period can be filed once per branch and once for all branches (`branchId` omitted) — a partial
+unique index enforces the all-branch scope alongside the branch/period composite unique — while a
+different branch remains independently fileable. Concurrent filings are serialized with advisory locks.
+Filing a period later than the current local month is rejected with `400 VALIDATION_ERROR`; the stored
+snapshot keeps the original totals if later invoices, credit notes, or product edits occur. Every
+filing records a `gst.return_filed` audit entry and requires `gst:file`; owners, administrators, and
+managers have both GST permissions, while cashiers do not. `GET /gst/returns` lists filings newest-first
+with an optional `branchId` filter and `limit`, and `GET /gst/returns/:returnId` returns the full
+snapshot. Returns are append-only, and a database trigger rejects updates or deletes.
+
+`GET /gst/exports/summary.csv?period=YYYY-MM` exports the live period preview (not a filed snapshot) for
+an optional branch. The UTF-8 BOM file uses CRLF endings, is named
+`gst-summary-<period>-<branchCode|all-branches>.csv`, and contains `Summary`, `B2B`, `B2C`,
+`Credit notes`, `Rate`, and `HSN` sections; unclassified historical lines appear as `Unclassified`.
+
 ### Errors
 
 Expected and unexpected failures use one envelope, and every response carries an `X-Request-Id`
@@ -942,7 +1007,12 @@ operating-expenses migration adds the expense payment-method enum, organization-
 case-insensitive name keys, the `EXP-000001` sequence, expenses, void records, tenant-safe composite
 foreign keys, positive-amount checks, and append-only triggers; follow-up migrations grant
 `expense:read` and `expense:manage` to owner, admin, and manager roles and backfill the eight default
-categories for existing organizations.
+categories for existing organizations. The GST-returns migration adds optional HSN code columns with
+digit-length checks on products and sale items, the `GST-000001` `last_gst_return_number` sequence on
+tax settings, the `gst_returns` table with tenant-safe composite keys, period/total/count invariants,
+per-branch and all-branch uniqueness (including a partial unique index for all-branch filings), and an
+append-only trigger; it also grants `gst:read` and `gst:file` to owner, admin, and manager roles in
+existing organizations.
 
 Schema changes should be made with `npm run db:migrate:dev`, reviewed with their SQL, and applied in
 deployment with `npm run db:migrate:deploy`.
@@ -954,11 +1024,11 @@ The development seed is idempotent and creates:
 | Kaveri Fresh Market | `riverside-market` | `owner@riverside.test`, `manager@riverside.test`, `cashier@riverside.test` | Produce, Beverages, Bakery, two customers, three Tamil Nadu vendors |
 | Nilgiri Outdoor Co. | `summit-outdoors`  | `owner@summit.test`, `manager@summit.test`, `cashier@summit.test`          | Camping, Drinkware, two customers, two Coimbatore suppliers         |
 
-Each organization receives demonstration products, an opening stock movement on its `MAIN` branch,
-a default GST setting, supplier records, one ordered demo purchase order, an opening store-credit
-balance for its non-walk-in customer, and the eight default operating-expense categories. Every seed
-account uses `SEED_PASSWORD`. The seed refuses to run in production and never prints the password or
-password hash.
+Each organization receives demonstration products with HSN codes, an opening stock movement on its
+`MAIN` branch, a default GST setting, supplier records, one ordered demo purchase order, an opening
+store-credit balance for its non-walk-in customer, and the eight default operating-expense categories.
+Every seed account uses `SEED_PASSWORD`. The seed refuses to run in production and never prints the
+password or password hash.
 
 Money values use PostgreSQL `NUMERIC` with `decimal.js`, and the API transports decimals as strings.
 Prices and monetary totals are stored as `DECIMAL(14,4)`, quantities as `DECIMAL(14,3)`, and tax
@@ -982,10 +1052,11 @@ docker compose exec postgres createdb -U retailflow retailflow_test
 `npm test` applies committed migrations to `TEST_DATABASE_URL` (falling back to
 `retailflow_test` on `localhost:5432`) before running. The web workspace also runs fast Vitest unit
 tests for INR and date formatting, GST receipt splitting, dashboard day and total helpers, report
-business-date, variance, and total helpers, stock transfer item validation, stock count product and
-quantity validation, team role/assignability helpers, membership filtering and initials, branch
-search, code normalization, form validation, and audit action labels, categories, outcomes, and
-metadata formatting. Those tests need no database or browser. The integration suites verify:
+business-date, variance, and total helpers, GST period/HSN/adjustment helpers, HSN product-form
+validation, stock transfer item validation, stock count product and quantity validation, team
+role/assignability helpers, membership filtering and initials, branch search, code normalization,
+form validation, and audit action labels, categories, outcomes, and metadata formatting. Those tests
+need no database or browser. The integration suites verify:
 
 - Registration, normalized emails, Argon2id hashes, and hashed session tokens.
 - Login, uniform invalid-credential responses, logout revocation, idle expiry, and disabled accounts.
@@ -1059,6 +1130,16 @@ metadata formatting. Those tests need no database or browser. The integration su
   append-only expense guards, permission boundaries, and cross-tenant isolation.
 - Day-report expense totals and cash-expense reconciliation into expected cash, plus expense fields in
   new day-close snapshots that remain readable after a void.
+- HSN snapshot propagation through products, sales, invoices, returns, and credit notes, including
+  historical documents without HSN and database HSN format checks.
+- Monthly GST snapshot aggregation over issued invoices and issued credit notes, B2B/B2C classification
+  from GSTIN snapshots, rate and HSN buckets with unclassified historical lines, negative credit-note
+  adjustments, branch filtering, timezone local-month boundaries, and exclusion of voided invoices and
+  non-completed returns.
+- GST return filing with idempotent replay and conflicting payloads, one filing per period and branch
+  or all-branch scope, sequence allocation, future-period rejection, append-only database guards,
+  audit entries, `gst:read`/`gst:file` boundaries, tenant isolation, concurrent filing serialization,
+  and CSV summary export contents, BOM/CRLF formatting, and filenames.
 
 ## Quality gates
 
@@ -1075,10 +1156,11 @@ purchasing, receiving, supplier invoices, purchase returns, supplier payments, p
 expenses, expense categories, expense reconciliation into expected cash, sale returns,
 refund allocation,
 approvals, credit notes, return concurrency, sale voids, exchanges, day reports, tender and GST
-reconciliation, day closes, CSV exports, team administration, branch administration, branch
-profiles and operating hours, store credit issuance and redemption, audit-log filtering, cross-tenant
-isolation, Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds
-cleanly with strict TypeScript and zero lint warnings.
+reconciliation, GST return summaries and HSN classification, append-only GST return filing, GST CSV
+exports, day closes, CSV exports, team administration, branch administration, branch profiles and
+operating hours, store credit issuance and redemption, audit-log filtering, cross-tenant isolation,
+Indian formatting, GST receipt splits, and dashboard helpers. The workspace also builds cleanly with
+strict TypeScript and zero lint warnings.
 
 ## Current boundaries
 
@@ -1091,6 +1173,9 @@ Not implemented yet, by design:
 - Branch-scoped membership assignments and per-branch authorization.
 - Permanent branch deletion. Branches can be renamed, profiled, and deactivated, but not deleted.
 - Product images, variants, bundles, partial transfer receipts, and cycle-count scheduling.
+- Direct GST portal filing, GSTR-1/GSTR-3B form generation, return amendments or revised returns,
+  e-invoicing/e-way bill integrations, and an HSN master or rate lookup beyond the 4/6/8 digit format
+  validation. Filed GST returns are final append-only snapshots.
 - Offline checkout.
 - Payment gateway or UPI provider integrations, cash-drawer hardware, and card terminal drivers.
 - Scheduled report delivery, custom report builders, and analytics beyond the day report, GST and
@@ -1102,8 +1187,8 @@ Not implemented yet, by design:
 
 Sales, payments, invoices, refunds, credit notes, void and exchange documents, stock transfers, stock
 counts, stock movements, customer credit entries, supplier payments, allocations, voids, operating
-expenses, and expense voids are intentionally append-only. Purchase documents are also append-only
-apart from their explicit status
+expenses, expense voids, and filed GST returns are intentionally append-only. Purchase documents are
+also append-only apart from their explicit status
 and received/returned counters. Completed sales
 are never edited by a return or a void: the return, refunds, credit notes, void, replacement sale,
 stock movements, customer credit entries, and audit entries form linked reversal and exchange trails.
